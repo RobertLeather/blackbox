@@ -1,0 +1,21 @@
+version: "3.9"
+
+services:
+  bb-api:
+    build:
+      context: .
+      dockerfile: bb.api/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+
+  bb-engine:
+    build:
+      context: .
+      dockerfile: bb.engine/Dockerfile
+
+  bb-queue:
+    build:
+      context: .
+      dockerfile: bb.queue/Dockerfile
