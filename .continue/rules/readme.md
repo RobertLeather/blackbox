@@ -3,7 +3,10 @@
 This is a dotnet application with:
 
 - API routes in `/bb.api`
-- Unit tests in `/bb.test
+- API DB in `/bb.api.db`
+- Queue management in `/bb.queue`
+- KALI server setup in `/bb.kali`
+- Unit tests in `/bb.test`
 
 ## Coding Standards
 
