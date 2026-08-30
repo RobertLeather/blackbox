@@ -7,7 +7,7 @@ class Program
     {
         using (var manager = new RabbitMqManager("localhost", "guest", "guest"))
         {
-            
+            // Setup the configuration for RabbitMQ, if not present on startup.
             Setup.ConfigureRabbitMq(manager);
 
             // Ensure a queue exists

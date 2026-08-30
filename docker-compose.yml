@@ -26,10 +26,10 @@ services:
     depends_on:
       - bb-api-db
 
-  bb-queue-setup:
+  bb-queue-server:
     build:
       context: .
-      dockerfile: bb.queue.setup/Dockerfile
+      dockerfile: bb.queue.server/Dockerfile
     ports:
       - "5672:5672"
       - "15672:15672"
@@ -39,4 +39,4 @@ services:
       context: .
       dockerfile: bb.queue/Dockerfile
     depends_on:
-      - bb-queue-setup
+      - bb-queue-server
