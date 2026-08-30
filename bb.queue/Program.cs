@@ -1,5 +1,26 @@
 ﻿using bb.queue;
+using RabbitMQ;
 
-Console.WriteLine("Configuring RabbitMQ queues...");
-Setup.ConfigureRabbitMq();
-Console.WriteLine("RabbitMQ queues ready.");
+class Program
+{
+    static void Main(string[] args)
+    {
+        using (var manager = new RabbitMqManager("localhost", "guest", "guest"))
+        {
+            
+            Setup.ConfigureRabbitMq(manager);
+
+            // Ensure a queue exists
+            manager.EnsureQueueExists("test_queue");
+
+            // List all queues
+            manager.ListQueues();
+
+            // Get metrics for a specific queue
+            manager.GetQueueMetrics("test_queue");
+
+            // Delete a queue
+            manager.DeleteQueue("test_queue");
+        }
+    }
+}

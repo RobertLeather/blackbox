@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <PackageReference Include="RabbitMQ.Client" Version="6.8.1" />
+    <ProjectReference Include="../bb.domain/bb.domain.csproj" />
   </ItemGroup>
 
 </Project>
+
