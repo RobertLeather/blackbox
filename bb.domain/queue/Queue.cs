@@ -1,7 +1,14 @@
 // Define the Queue class for deserialization
-public class Queue
+public record Queue
 {
-    public string Name { get; set; }
+    public enum Status
+    {
+        Closed,
+        Working,
+        Waiting
+    }
+
+    public required string Name { get; set; }
     public int MessagesReady { get; set; }
     public int ConsumersCount { get; set; }
 }
