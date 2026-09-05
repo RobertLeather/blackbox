@@ -1,4 +1,4 @@
-const dbName = process.env.MONGO_INITDB_DATABASE || 'bbapi';
+const dbName = process.env.MONGO_INITDB_DATABASE || 'bbdb';
 const adminDb = db.getSiblingDB('admin');
 const appDb = db.getSiblingDB(dbName);
 

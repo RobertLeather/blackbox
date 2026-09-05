@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="bb.api/bb.api.csproj" />
+  <Project Path="bb.db/bb.db.csproj" />
   <Project Path="bb.domain/bb.domain.csproj" />
   <Project Path="bb.engine/bb.engine.csproj" />
   <Project Path="bb.queue/bb.queue.csproj" />
