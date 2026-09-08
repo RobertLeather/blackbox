@@ -19,6 +19,7 @@ public class RabbitMqManager : IDisposable
             UserName = username,
             Password = password
         };
+
         _connection = factory.CreateConnection();
         _channel = _connection.CreateModel();
         _factory = factory;
@@ -73,6 +74,7 @@ public class RabbitMqManager : IDisposable
         string apiEndpoint = "http://localhost:15672/api/queues";
         FetchQueueDetails(apiEndpoint, _factory.UserName, _factory.Password);
     }
+
     // Get basic metrics of a queue
     public void GetQueueMetrics(string queueName)
     {
@@ -140,4 +142,6 @@ public class RabbitMqManager : IDisposable
             }
         }
     }
+
+    
 }
