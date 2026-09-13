@@ -4,6 +4,8 @@ var builder = WebApplication.CreateBuilder(args);
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<bb.db.MongoService>();
+builder.Services.AddSingleton<bb.db.IDatabaseFactory, bb.db.ConcreteDatabaseFactory>();
+builder.Services.AddSingleton(sp => sp.GetRequiredService<bb.db.IDatabaseFactory>().CreateTaskRepository());
 
 var app = builder.Build();
 

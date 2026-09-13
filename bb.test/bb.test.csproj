@@ -15,4 +15,9 @@
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\bb.db\bb.db.csproj" />
+    <ProjectReference Include="..\bb.worker\bb.worker.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -25,6 +25,11 @@ services:
       dockerfile: bb.engine/Dockerfile
     depends_on:
       - bb-api-db
+      - bb-queue-server
+    environment:
+      RABBITMQ_HOST: bb-queue-server
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
 
   bb-queue-server:
     build:
