@@ -1,42 +1,76 @@
-version: "3.9"
-
 services:
-  bb-api-db:
+  bb-db-server:
     build:
       context: .
-      dockerfile: bb.api.db/Dockerfile
+      dockerfile: bb.db.server/Dockerfile
+    container_name: bb-db-server
     ports:
       - "27017:27017"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   bb-api:
     build:
       context: .
       dockerfile: bb.api/Dockerfile
+    container_name: bb-api
     depends_on:
-      - bb-api-db
+      bb-db-server:
+        condition: service_healthy
     ports:
       - "8080:8080"
     environment:
       ASPNETCORE_URLS: http://+:8080
+      ConnectionString: mongodb://bb-db-server:27017
+    restart: unless-stopped
+
+  bb-web:
+    build:
+      context: .
+      dockerfile: bb.web/Dockerfile
+    container_name: bb-web
+    depends_on:
+      - bb-api
+    ports:
+      - "8081:8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ApiUrl: http://bb-api:8080
+    restart: unless-stopped
 
   bb-engine:
     build:
       context: .
       dockerfile: bb.engine/Dockerfile
+    container_name: bb-engine
     depends_on:
-      - bb-api-db
+      bb-db-server:
+        condition: service_healthy
+    restart: unless-stopped
+    environment:
+      ConnectionString: mongodb://bb-db-server:27017
 
   bb-queue-server:
     build:
       context: .
       dockerfile: bb.queue.server/Dockerfile
+    container_name: bb-queue-server
     ports:
       - "5672:5672"
       - "15672:15672"
+    restart: unless-stopped
 
   bb-queue:
     build:
       context: .
       dockerfile: bb.queue/Dockerfile
+    container_name: bb-queue
     depends_on:
       - bb-queue-server
+    restart: unless-stopped
+    environment:
+      RabbitMqUrl: amqp://guest:[REDACTED]@bb-queue-server:5672
