@@ -1,6 +1,11 @@
 @bb.api_HostAddress = http://localhost:5037
 
-GET {{bb.api_HostAddress}}/weatherforecast/
+GET {{bb.api_HostAddress}}/tasks
+Accept: application/json
+
+###
+
+GET {{bb.api_HostAddress}}/tasks/00000000-0000-0000-0000-000000000000
 Accept: application/json
 
 ###

@@ -1,3 +1,5 @@
+namespace bb.domain;
+
 // Define the Task class for deserialization
 public record Task
 {

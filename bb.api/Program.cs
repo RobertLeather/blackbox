@@ -4,6 +4,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<bb.db.MongoService>();
+builder.Services.AddSingleton<bb.api.TaskFactory>();
 
 var app = builder.Build();
 
@@ -22,9 +23,19 @@ app.UseHttpsRedirection();
 
 app.MapGet("/version", () =>
 {
-var version = new Version(1, 0, 0);
+    var version = new Version(1, 0, 0);
     return version;
 })
 .WithName("version");
+
+app.MapGet("/tasks", (bb.api.TaskFactory factory) => factory.GetAll())
+    .WithName("GetTasks");
+
+app.MapGet("/tasks/{taskId:guid}", (Guid taskId, bb.api.TaskFactory factory) =>
+{
+    var task = factory.GetById(taskId);
+    return task is null ? Results.NotFound() : Results.Ok(task);
+})
+.WithName("GetTask");
 
 app.Run();
