@@ -1,0 +1,54 @@
+# Local MongoDB and RabbitMQ for debugging the .NET projects on the host.
+#   docker compose -f docker-compose.dev.yml up -d
+#
+# bb.db.MongoService uses mongodb://localhost:27017 and database bbdb.
+# bb.queue.RabbitMqManager uses localhost:5672 and http://localhost:15672 as guest/guest.
+
+services:
+  bb-db-server:
+    build:
+      context: .
+      dockerfile: bb.db.server/Dockerfile
+    container_name: bb-db-server
+    ports:
+      - "127.0.0.1:27017:27017"
+    environment:
+      # Image default is bbapi. The debugger reads bbdb, so seed that database.
+      MONGO_INITDB_DATABASE: bbdb
+    volumes:
+      - bb-mongo-data:/data/db
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  bb-queue-server:
+    build:
+      context: .
+      dockerfile: bb.queue.server/Dockerfile
+    container_name: bb-queue-server
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      # guest is loopback-only inside the container. Host debuggers arrive via the
+      # published port, so allow that user off the loopback interface.
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit loopback_users []"
+    volumes:
+      - bb-rabbitmq-data:/var/lib/rabbitmq
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+volumes:
+  bb-mongo-data:
+  bb-rabbitmq-data:

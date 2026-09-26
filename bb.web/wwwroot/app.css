@@ -8,6 +8,23 @@ body {
     margin: 0;
 }
 
+body[data-theme="light"] {
+    background-color: var(--neutral-fill-layer-rest, #fbfbfb);
+    color: var(--neutral-foreground-rest, #242424);
+}
+
+body[data-theme="dark"] {
+    background-color: var(--neutral-fill-layer-rest, #272727);
+    color: var(--neutral-foreground-rest, #ffffff);
+}
+
+.theme-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
 .navmenu-icon {
     display: none;
 }
@@ -182,6 +199,10 @@ code {
         #navmenu-toggle:checked ~ nav {
             display: block;
         }
+
+    .theme-switcher {
+        margin-inline-end: 2.75rem;
+    }
 
     .navmenu-icon {
         cursor: pointer;

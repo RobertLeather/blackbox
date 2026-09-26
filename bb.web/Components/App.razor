@@ -1,4 +1,5 @@
-﻿<!DOCTYPE html>
+@inject IHttpContextAccessor HttpContextAccessor
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -13,11 +14,17 @@
     <HeadOutlet />
 </head>
 
-<body>
+<body data-theme="@Theme">
     <Routes />
     <ReconnectModal />
+    <script src="@Assets["theme.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 
 </html>
+
+@code {
+    private string Theme =>
+        ThemePreference.Normalize(HttpContextAccessor.HttpContext?.Request.Cookies[ThemePreference.CookieName]);
+}
 

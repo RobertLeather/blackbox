@@ -1,4 +1,4 @@
-FROM mongo:7
+FROM docker.io/library/mongo:7
 
 ENV MONGO_INITDB_DATABASE=bbapi
 

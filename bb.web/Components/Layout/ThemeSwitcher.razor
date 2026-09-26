@@ -1,0 +1,50 @@
+@rendermode InteractiveServer
+@inject IJSRuntime Js
+
+<FluentDesignTheme Mode="@_mode" />
+
+<div class="theme-switcher" role="group" aria-label="Color mode">
+    <FluentButton Appearance="@LightAppearance" aria-pressed="@LightPressed" @onclick="SelectLight">Light</FluentButton>
+    <FluentButton Appearance="@DarkAppearance" aria-pressed="@DarkPressed" @onclick="SelectDark">Dark</FluentButton>
+</div>
+
+@code {
+    [Parameter]
+    public string Theme { get; set; } = ThemePreference.Light;
+
+    private DesignThemeModes _mode = DesignThemeModes.Light;
+    private bool _chosen;
+
+    protected override void OnParametersSet()
+    {
+        if (_chosen)
+        {
+            return;
+        }
+
+        _mode = ThemePreference.Normalize(Theme) == ThemePreference.Dark
+            ? DesignThemeModes.Dark
+            : DesignThemeModes.Light;
+    }
+
+    private Appearance LightAppearance => _mode == DesignThemeModes.Light ? Appearance.Accent : Appearance.Outline;
+    private Appearance DarkAppearance => _mode == DesignThemeModes.Dark ? Appearance.Accent : Appearance.Outline;
+    private string LightPressed => _mode == DesignThemeModes.Light ? "true" : "false";
+    private string DarkPressed => _mode == DesignThemeModes.Dark ? "true" : "false";
+
+    private Task SelectLight() => SelectAsync(DesignThemeModes.Light);
+    private Task SelectDark() => SelectAsync(DesignThemeModes.Dark);
+
+    private async Task SelectAsync(DesignThemeModes mode)
+    {
+        if (_mode == mode)
+        {
+            return;
+        }
+
+        _chosen = true;
+        _mode = mode;
+        var value = mode == DesignThemeModes.Dark ? ThemePreference.Dark : ThemePreference.Light;
+        await Js.InvokeVoidAsync("bbTheme.set", value);
+    }
+}

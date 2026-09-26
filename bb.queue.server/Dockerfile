@@ -1,4 +1,4 @@
-FROM rabbitmq:3.13-management
+FROM docker.io/library/rabbitmq:3.13-management
 
 EXPOSE 5672 15672
 
