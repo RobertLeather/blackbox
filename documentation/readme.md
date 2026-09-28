@@ -18,6 +18,6 @@ The following are terms used to describe elements and features of the solution.
 |bb.db.domain|Shared C# Class library of shared objects within the project|
 |bb.engine|This is the engine that takes the Job that has been taken off the queue and executes the tasks that are contained within it. A security Job might contain one of main commands in sequence. It put the results of the execution into the bb.db (temporarily) and passes back success or failure down the relevant queue.|
 |bb.kali|Is a single instance of a Kali linux instance setup with Metasploit and other security tools installed
-|bb.queue|Hmmm|
+|bb.queue|Shared class library used to manage the messages on and off the queue.|
 |bb.queue.server|Contains the Dockerfile definition for the RabbitMQ server|
 |bb.test|Contains the Unit tests for the whole process|

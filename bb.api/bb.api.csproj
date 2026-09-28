@@ -11,6 +11,7 @@
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.2.3" />
     <ProjectReference Include="../bb.domain/bb.domain.csproj" />
     <ProjectReference Include="../bb.db/bb.db.csproj" />
+    <ProjectReference Include="../bb.queue/bb.queue.csproj" />
 
   </ItemGroup>
 

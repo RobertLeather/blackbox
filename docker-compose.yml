@@ -63,14 +63,3 @@ services:
       - "5672:5672"
       - "15672:15672"
     restart: unless-stopped
-
-  bb-queue:
-    build:
-      context: .
-      dockerfile: bb.queue/Dockerfile
-    container_name: bb-queue
-    depends_on:
-      - bb-queue-server
-    restart: unless-stopped
-    environment:
-      RabbitMqUrl: amqp://guest:[REDACTED]@bb-queue-server:5672

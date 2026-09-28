@@ -1,3 +1,5 @@
+using bb.queue;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -5,8 +7,14 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<bb.db.MongoService>();
 builder.Services.AddSingleton<bb.api.TaskFactory>();
+builder.Services.AddSingleton(_ => new RabbitMqManager("localhost", "guest", "guest"));
 
 var app = builder.Build();
+
+var queueManager = app.Services.GetRequiredService<RabbitMqManager>();
+// Setup the configuration for RabbitMQ, if not present on startup.
+Setup.ConfigureRabbitMq(queueManager);
+queueManager.ListQueues();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

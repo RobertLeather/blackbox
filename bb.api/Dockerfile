@@ -4,6 +4,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY ["bb.api/bb.api.csproj", "bb.api/"]
+COPY ["bb.queue/bb.queue.csproj", "bb.queue/"]
 COPY ["bb.db/bb.db.csproj", "bb.db/"]
 COPY ["bb.domain/bb.domain.csproj", "bb.domain/"]
 RUN dotnet restore "bb.api/bb.api.csproj"

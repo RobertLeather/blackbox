@@ -1,5 +1,6 @@
 using System;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 using System.Net.Http;
 using System.Text.Json;
 using System.Collections.Generic;
@@ -8,7 +9,7 @@ using System.Threading.Tasks;
 public class RabbitMqManager : IDisposable
 {
     private readonly IConnection _connection;
-    private readonly IModel _channel;
+    private IModel _channel;
     private readonly ConnectionFactory _factory;
 
     public RabbitMqManager(string hostname, string username, string password)
@@ -21,6 +22,13 @@ public class RabbitMqManager : IDisposable
         };
         _connection = factory.CreateConnection();
         _channel = _connection.CreateModel();
+        _factory = factory;
+    }
+
+    internal RabbitMqManager(IConnection connection, IModel channel, ConnectionFactory factory)
+    {
+        _connection = connection;
+        _channel = channel;
         _factory = factory;
     }
 
@@ -92,15 +100,31 @@ public class RabbitMqManager : IDisposable
     // Check if a queue exists
     private bool QueueExists(string queueName)
     {
+        OpenChannel();
+
         try
         {
             _channel.QueueDeclarePassive(queue: queueName);
             return true;
         }
-        catch (Exception ex) when (ex.Message.Contains("404"))
+        catch (OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode == 404)
         {
+            // A passive declare for a missing queue makes the broker close the channel
+            // (404 NOT_FOUND). Commands on that channel throw AlreadyClosedException.
+            OpenChannel();
             return false;
         }
+    }
+
+    private void OpenChannel()
+    {
+        if (_channel is { IsOpen: true })
+        {
+            return;
+        }
+
+        _channel?.Dispose();
+        _channel = _connection.CreateModel();
     }
 
     // Dispose method to close resources
