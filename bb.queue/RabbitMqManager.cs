@@ -145,9 +145,10 @@ public class RabbitMqManager : IDisposable
             HttpResponseMessage response = await client.GetAsync(apiEndpoint);
             if (response.IsSuccessStatusCode)
             {
+
                 string responseBody = await response.Content.ReadAsStringAsync();
                 // Parse the JSON and print queue details
-                var queues = JsonSerializer.Deserialize<List<Queue>>(responseBody);
+                var queues = JsonSerializer.Deserialize<List<Queue>>(responseBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (queues != null)
                 {
                     foreach (var queue in queues)

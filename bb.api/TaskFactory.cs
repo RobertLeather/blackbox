@@ -2,15 +2,20 @@ namespace bb.api;
 
 public class TaskFactory
 {
+    private readonly bb.db.TaskTable _taskFactory;
+
+    public TaskFactory(bb.db.TaskTable taskFactory)
+    {
+        _taskFactory = taskFactory;
+    }
+
     public IReadOnlyList<bb.domain.Task> GetAll()
     {
-        // Database access will be added later.
-        return [];
+        return _taskFactory.GetAll();
     }
 
     public bb.domain.Task? GetById(Guid taskId)
     {
-        // Database access will be added later.
-        return null;
+        return _taskFactory.GetById(taskId);
     }
 }

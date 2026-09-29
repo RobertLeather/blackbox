@@ -6,7 +6,12 @@ var builder = WebApplication.CreateBuilder(args);
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<bb.db.MongoService>();
+builder.Services.AddSingleton<bb.db.TaskTable>();
+builder.Services.AddSingleton<bb.db.UserTable>();
+builder.Services.AddSingleton<bb.db.TaskStepTable>();
 builder.Services.AddSingleton<bb.api.TaskFactory>();
+builder.Services.AddSingleton<bb.api.UserFactory>();
+builder.Services.AddSingleton<bb.api.TaskStepFactory>();
 builder.Services.AddSingleton(_ => new RabbitMqManager("localhost", "guest", "guest"));
 
 var app = builder.Build();
@@ -14,7 +19,6 @@ var app = builder.Build();
 var queueManager = app.Services.GetRequiredService<RabbitMqManager>();
 // Setup the configuration for RabbitMQ, if not present on startup.
 Setup.ConfigureRabbitMq(queueManager);
-queueManager.ListQueues();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -45,5 +49,7 @@ app.MapGet("/tasks/{taskId:guid}", (Guid taskId, bb.api.TaskFactory factory) =>
     return task is null ? Results.NotFound() : Results.Ok(task);
 })
 .WithName("GetTask");
+
+
 
 app.Run();

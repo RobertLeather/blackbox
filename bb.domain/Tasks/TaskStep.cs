@@ -1,3 +1,5 @@
+namespace bb.domain;
+
 public record TaskStep
 {
     public required Guid TaskStepId { get; set; }

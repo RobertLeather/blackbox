@@ -1,6 +1,6 @@
 ﻿namespace bb.domain;
 
-public class User
+public record User
 {
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
