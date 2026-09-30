@@ -2,9 +2,9 @@ namespace bb.api;
 
 public class UserFactory
 {
-    private readonly bb.db.UserFactory _userFactory;
+    private readonly bb.db.UserTable _userFactory;
 
-    public UserFactory(bb.db.UserFactory userFactory)
+    public UserFactory(bb.db.UserTable userFactory)
     {
         _userFactory = userFactory;
     }
