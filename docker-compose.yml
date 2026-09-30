@@ -42,11 +42,11 @@ services:
       ApiUrl: http://bb-api:8080
     restart: unless-stopped
 
-  bb-engine:
+  bb-agent:
     build:
       context: .
-      dockerfile: bb.engine/Dockerfile
-    container_name: bb-engine
+      dockerfile: bb.agent/Dockerfile
+    container_name: bb-agent
     depends_on:
       bb-db-server:
         condition: service_healthy
