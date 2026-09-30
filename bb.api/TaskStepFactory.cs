@@ -2,9 +2,9 @@ namespace bb.api;
 
 public class TaskStepFactory
 {
-    private readonly bb.db.TaskStepFactory _taskStepFactory;
+    private readonly bb.db.TaskStepTable _taskStepFactory;
 
-    public TaskStepFactory(bb.db.TaskStepFactory taskStepFactory)
+    public TaskStepFactory(bb.db.TaskStepTable taskStepFactory)
     {
         _taskStepFactory = taskStepFactory;
     }

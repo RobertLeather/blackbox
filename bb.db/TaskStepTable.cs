@@ -13,6 +13,11 @@ public class TaskStepTable : IMongoDbBase<bb.domain.TaskStep>
         _taskSteps = mongoService.GetCollection<bb.domain.TaskStep>("tasksteptable");
     }
 
+    internal TaskStepTable(IMongoCollection<bb.domain.TaskStep> taskSteps)
+    {
+        _taskSteps = taskSteps;
+    }
+
     public void Create(TaskStep item)
     {
         throw new NotImplementedException();

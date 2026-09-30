@@ -11,4 +11,8 @@
     <ProjectReference Include="../bb.domain/bb.domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="bb.test" />
+  </ItemGroup>
+
 </Project>

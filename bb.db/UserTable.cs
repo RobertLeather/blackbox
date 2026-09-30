@@ -13,6 +13,11 @@ public class UserTable : IMongoDbBase<bb.domain.User>
         _users = mongoService.GetCollection<bb.domain.User>("usertable");
     }
 
+    internal UserTable(IMongoCollection<bb.domain.User> users)
+    {
+        _users = users;
+    }
+
     public void Create(User item)
     {
         throw new NotImplementedException();

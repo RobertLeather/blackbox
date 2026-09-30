@@ -12,6 +12,11 @@ public class TaskTable : IMongoDbBase<bb.domain.Task>
         _tasks = mongoService.GetCollection<bb.domain.Task>("tasktable");
     }
 
+    internal TaskTable(IMongoCollection<bb.domain.Task> tasks)
+    {
+        _tasks = tasks;
+    }
+
     public void Create(domain.Task item)
     {
         throw new NotImplementedException();
