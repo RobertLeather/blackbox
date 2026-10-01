@@ -1,7 +1,9 @@
 using System;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Events;
 using RabbitMQ.Client.Exceptions;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -95,6 +97,94 @@ public class RabbitMqManager : IDisposable
         {
             Console.WriteLine($"Queue {queueName} does not exist.");
         }
+    }
+
+    // Subscribe to a queue and invoke onMessage for each delivered body.
+    public void StartConsuming(string queueName, Action<string> onMessage)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queueName);
+        ArgumentNullException.ThrowIfNull(onMessage);
+
+        OpenChannel();
+        EnsureQueueExists(queueName);
+        _channel.BasicQos(prefetchSize: 0, prefetchCount: 1, global: false);
+
+        var consumer = new EventingBasicConsumer(_channel);
+        consumer.Received += (_, eventArgs) =>
+        {
+            var message = Encoding.UTF8.GetString(eventArgs.Body.ToArray());
+            try
+            {
+                onMessage(message);
+                _channel.BasicAck(eventArgs.DeliveryTag, multiple: false);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to process message from queue {queueName}: {ex.Message}");
+                _channel.BasicNack(eventArgs.DeliveryTag, multiple: false, requeue: false);
+            }
+        };
+
+        _channel.BasicConsume(queue: queueName, autoAck: false, consumer: consumer);
+        Console.WriteLine($"Consuming queue {queueName}.");
+    }
+
+    public IBasicProperties CreateBasicProperties()
+    {
+        OpenChannel();
+        return _channel.CreateBasicProperties();
+    }
+
+    public void Publish(string queueName, ReadOnlyMemory<byte> body, IBasicProperties properties)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queueName);
+        ArgumentNullException.ThrowIfNull(properties);
+
+        OpenChannel();
+        EnsureQueueExists(queueName);
+        _channel.BasicPublish(
+            exchange: string.Empty,
+            routingKey: queueName,
+            basicProperties: properties,
+            body: body);
+    }
+
+    public BasicGetResult? BasicGet(string queueName, bool autoAck)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queueName);
+
+        OpenChannel();
+        EnsureQueueExists(queueName);
+        return _channel.BasicGet(queue: queueName, autoAck: autoAck);
+    }
+
+    public void BasicAck(ulong deliveryTag, bool multiple = false)
+    {
+        OpenChannel();
+        _channel.BasicAck(deliveryTag, multiple);
+    }
+
+    public void BasicNack(ulong deliveryTag, bool multiple = false, bool requeue = false)
+    {
+        OpenChannel();
+        _channel.BasicNack(deliveryTag, multiple, requeue);
+    }
+
+    public uint GetMessageCount(string queueName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queueName);
+
+        OpenChannel();
+        var queueInfo = _channel.QueueDeclarePassive(queue: queueName);
+        return queueInfo.MessageCount;
+    }
+
+    public uint PurgeQueue(string queueName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queueName);
+
+        OpenChannel();
+        return _channel.QueuePurge(queueName);
     }
 
     // Check if a queue exists

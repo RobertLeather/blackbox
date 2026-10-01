@@ -1,5 +1,8 @@
 namespace bb.domain;
 
+// Define the TaskStep record
+// The TaskStep is a single step in a Task, containing the definition of what will be executed to complete that step.
+
 public record TaskStep
 {
     public required Guid TaskStepId { get; set; }

@@ -24,8 +24,8 @@ public sealed class UserTableTests
     {
         var users = new List<bb.domain.User>
         {
-            new() { Email = "alice@example.com", FirstName = "Alice", LastName = "Smith", IsActive = true },
-            new() { Email = "bob@example.com", FirstName = "Bob", LastName = "Jones", IsActive = false },
+            new() { Id = Guid.NewGuid(), Email = "alice@example.com", FirstName = "Alice", LastName = "Smith", IsActive = true },
+            new() { Id = Guid.NewGuid(), Email = "bob@example.com", FirstName = "Bob", LastName = "Jones", IsActive = false },
         };
         var collection = new RecordedMongoCollection<bb.domain.User>(users);
         var table = new bb.db.UserTable(collection.Object);
@@ -45,6 +45,7 @@ public sealed class UserTableTests
         var email = "alice@example.com";
         var user = new bb.domain.User
         {
+            Id = Guid.NewGuid(),
             Email = email,
             FirstName = "Alice",
             LastName = "Smith",
@@ -63,7 +64,7 @@ public sealed class UserTableTests
         RecordedMongoCollection<bb.domain.User>.AssertPredicate(
             collection.Filter,
             user,
-            new() { Email = "bob@example.com", FirstName = "Bob", LastName = "Jones", IsActive = false });
+            new() { Id = Guid.NewGuid(), Email = "bob@example.com", FirstName = "Bob", LastName = "Jones", IsActive = false });
     }
 
     [TestMethod]
@@ -79,7 +80,7 @@ public sealed class UserTableTests
         Assert.AreEqual(1, collection.Options?.Limit);
         RecordedMongoCollection<bb.domain.User>.AssertPredicate(
             collection.Filter,
-            new() { Email = email, FirstName = "Missing", LastName = "Person", IsActive = false },
-            new() { Email = "other@example.com", FirstName = "Other", LastName = "Person", IsActive = true });
+            new() { Id = Guid.NewGuid(), Email = email, FirstName = "Missing", LastName = "Person", IsActive = false },
+            new() { Id = Guid.NewGuid(), Email = "other@example.com", FirstName = "Other", LastName = "Person", IsActive = true });
     }
 }
