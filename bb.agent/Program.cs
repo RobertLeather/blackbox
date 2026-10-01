@@ -1,6 +1,4 @@
-using System.Text.Json;
 using bb.agent;
-using bb.domain;
 using bb.queue;
 
 var hostname = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? "localhost";
@@ -10,16 +8,8 @@ var password = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? "guest
 using var rabbitMqManager = new RabbitMqManager(hostname, username, password);
 Setup.ConfigureRabbitMq(rabbitMqManager);
 
+var jobManagement = new JobManagement(rabbitMqManager);
 var processor = new JobProcessor();
-var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-
-rabbitMqManager.StartConsuming("job", message =>
-{
-    var job = JsonSerializer.Deserialize<Job>(message, jsonOptions)
-        ?? throw new InvalidOperationException("Job message deserialized to null.");
-
-    processor.ProcessJob(job);
-});
 
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, eventArgs) =>
@@ -29,4 +19,36 @@ Console.CancelKeyPress += (_, eventArgs) =>
 };
 
 Console.WriteLine("bb.agent is monitoring the job queue. Press Ctrl+C to stop.");
-cts.Token.WaitHandle.WaitOne();
+
+var idleWait = TimeSpan.FromSeconds(1);
+while (!cts.Token.IsCancellationRequested)
+{
+    JobDelivery? delivery;
+    try
+    {
+        delivery = jobManagement.GetNextJob();
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Failed to retrieve job from queue: {ex.Message}");
+        cts.Token.WaitHandle.WaitOne(idleWait);
+        continue;
+    }
+
+    if (delivery is null)
+    {
+        cts.Token.WaitHandle.WaitOne(idleWait);
+        continue;
+    }
+
+    try
+    {
+        processor.ProcessJob(delivery.Job);
+        jobManagement.Acknowledge(delivery);
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Failed to process job {delivery.Job.Id}: {ex.Message}");
+        jobManagement.Reject(delivery, requeue: false);
+    }
+}
