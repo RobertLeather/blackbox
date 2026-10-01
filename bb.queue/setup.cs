@@ -6,7 +6,7 @@ public static class Setup
 {
     public static void ConfigureRabbitMq(RabbitMqManager rabbitMqManager)
     {
-        var queueNames = new[] { "task", "result", "error" };
+        var queueNames = new[] { "job", "result", "error" };
 
         foreach (var queueName in queueNames)
         {

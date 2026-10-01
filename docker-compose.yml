@@ -50,9 +50,14 @@ services:
     depends_on:
       bb-db-server:
         condition: service_healthy
+      bb-queue-server:
+        condition: service_started
     restart: unless-stopped
     environment:
       ConnectionString: mongodb://bb-db-server:27017
+      RABBITMQ_HOST: bb-queue-server
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
 
   bb-queue-server:
     build:

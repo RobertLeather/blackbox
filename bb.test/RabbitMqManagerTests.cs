@@ -8,7 +8,7 @@ namespace bb.test;
 public sealed class RabbitMqManagerTests
 {
     [TestMethod]
-    public void EnsureQueueExists_creates_missing_task_queue_after_broker_closes_channel()
+    public void EnsureQueueExists_creates_missing_job_queue_after_broker_closes_channel()
     {
         // Passive declare of a queue that is not in vhost '/' makes the broker
         // close the channel: 404 NOT_FOUND, class 50 (queue), method 10 (declare).
@@ -16,7 +16,7 @@ public sealed class RabbitMqManagerTests
         var reason = new ShutdownEventArgs(
             ShutdownInitiator.Peer,
             404,
-            "NOT_FOUND - no queue 'task' in vhost '/'",
+            "NOT_FOUND - no queue 'job' in vhost '/'",
             classId: 50,
             methodId: 10,
             cause: null);
@@ -25,18 +25,18 @@ public sealed class RabbitMqManagerTests
         var closedChannel = new Mock<IModel>();
         closedChannel.SetupGet(channel => channel.IsOpen).Returns(() => channelOpen);
         closedChannel
-            .Setup(channel => channel.QueueDeclarePassive("task"))
+            .Setup(channel => channel.QueueDeclarePassive("job"))
             .Callback(() => channelOpen = false)
             .Throws(new OperationInterruptedException(reason));
         closedChannel
-            .Setup(channel => channel.QueueDeclare("task", true, false, false, null))
+            .Setup(channel => channel.QueueDeclare("job", true, false, false, null))
             .Throws(new AlreadyClosedException(reason));
 
         var replacementChannel = new Mock<IModel>();
         replacementChannel.SetupGet(channel => channel.IsOpen).Returns(true);
         replacementChannel
-            .Setup(channel => channel.QueueDeclare("task", true, false, false, null))
-            .Returns(new QueueDeclareOk("task", 0, 0));
+            .Setup(channel => channel.QueueDeclare("job", true, false, false, null))
+            .Returns(new QueueDeclareOk("job", 0, 0));
 
         var connection = new Mock<IConnection>();
         connection.Setup(broker => broker.CreateModel()).Returns(replacementChannel.Object);
@@ -46,13 +46,13 @@ public sealed class RabbitMqManagerTests
             closedChannel.Object,
             new ConnectionFactory { UserName = "guest", Password = "guest" });
 
-        manager.EnsureQueueExists("task");
+        manager.EnsureQueueExists("job");
 
         replacementChannel.Verify(
-            channel => channel.QueueDeclare("task", true, false, false, null),
+            channel => channel.QueueDeclare("job", true, false, false, null),
             Times.Once);
         closedChannel.Verify(
-            channel => channel.QueueDeclare("task", true, false, false, null),
+            channel => channel.QueueDeclare("job", true, false, false, null),
             Times.Never);
     }
 }
