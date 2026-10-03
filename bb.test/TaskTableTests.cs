@@ -1,4 +1,5 @@
 using MongoDB.Driver;
+using Moq;
 
 namespace bb.test;
 
@@ -73,6 +74,75 @@ public sealed class TaskTableTests
         RecordedMongoCollection<bb.domain.Task>.AssertPredicate(
             collection.Filter,
             new() { TaskId = taskId, Title = "Match" },
+            new() { TaskId = Guid.NewGuid(), Title = "Other" });
+    }
+
+    [TestMethod]
+    public void Create_inserts_task_and_assigns_id_when_empty()
+    {
+        var task = new bb.domain.Task { TaskId = Guid.Empty, Title = "New Task" };
+        bb.domain.Task? inserted = null;
+        var collection = new Mock<IMongoCollection<bb.domain.Task>>();
+        collection
+            .Setup(c => c.InsertOne(It.IsAny<bb.domain.Task>(), It.IsAny<InsertOneOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<bb.domain.Task, InsertOneOptions, CancellationToken>((item, _, _) => inserted = item);
+
+        var table = new bb.db.TaskTable(collection.Object);
+        table.Create(task);
+
+        Assert.IsNotNull(inserted);
+        Assert.AreNotEqual(Guid.Empty, inserted.TaskId);
+        Assert.AreEqual("New Task", inserted.Title);
+    }
+
+    [TestMethod]
+    public void Update_replaces_task_with_route_id()
+    {
+        var id = Guid.NewGuid();
+        var task = new bb.domain.Task { TaskId = Guid.NewGuid(), Title = "Updated" };
+        bb.domain.Task? replaced = null;
+        FilterDefinition<bb.domain.Task>? filter = null;
+
+        var collection = new Mock<IMongoCollection<bb.domain.Task>>();
+        collection
+            .Setup(c => c.ReplaceOne(
+                It.IsAny<FilterDefinition<bb.domain.Task>>(),
+                It.IsAny<bb.domain.Task>(),
+                It.IsAny<ReplaceOptions>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<FilterDefinition<bb.domain.Task>, bb.domain.Task, ReplaceOptions, CancellationToken>((f, item, _, _) =>
+            {
+                filter = f;
+                replaced = item;
+            });
+
+        var table = new bb.db.TaskTable(collection.Object);
+        table.Update(id, task);
+
+        Assert.IsNotNull(replaced);
+        Assert.AreEqual(id, replaced.TaskId);
+        RecordedMongoCollection<bb.domain.Task>.AssertPredicate(
+            filter,
+            new() { TaskId = id, Title = "Match" },
+            new() { TaskId = Guid.NewGuid(), Title = "Other" });
+    }
+
+    [TestMethod]
+    public void Delete_removes_task_by_id()
+    {
+        var id = Guid.NewGuid();
+        FilterDefinition<bb.domain.Task>? filter = null;
+        var collection = new Mock<IMongoCollection<bb.domain.Task>>();
+        collection
+            .Setup(c => c.DeleteOne(It.IsAny<FilterDefinition<bb.domain.Task>>(), It.IsAny<CancellationToken>()))
+            .Callback<FilterDefinition<bb.domain.Task>, CancellationToken>((f, _) => filter = f);
+
+        var table = new bb.db.TaskTable(collection.Object);
+        table.Delete(id);
+
+        RecordedMongoCollection<bb.domain.Task>.AssertPredicate(
+            filter,
+            new() { TaskId = id, Title = "Match" },
             new() { TaskId = Guid.NewGuid(), Title = "Other" });
     }
 }

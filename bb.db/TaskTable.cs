@@ -19,12 +19,18 @@ public class TaskTable : IMongoDbBase<bb.domain.Task>
 
     public void Create(domain.Task item)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.TaskId == Guid.Empty)
+        {
+            item.TaskId = Guid.NewGuid();
+        }
+
+        _tasks.InsertOne(item);
     }
 
     public void Delete(Guid id)
     {
-        throw new NotImplementedException();
+        _tasks.DeleteOne(task => task.TaskId == id);
     }
 
     public IReadOnlyList<bb.domain.Task> GetAll()
@@ -39,11 +45,8 @@ public class TaskTable : IMongoDbBase<bb.domain.Task>
 
     public void Update(Guid id, domain.Task item)
     {
-        throw new NotImplementedException();
-    }
-
-    domain.Task IMongoDbBase<domain.Task>.GetAll()
-    {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(item);
+        item.TaskId = id;
+        _tasks.ReplaceOne(task => task.TaskId == id, item);
     }
 }

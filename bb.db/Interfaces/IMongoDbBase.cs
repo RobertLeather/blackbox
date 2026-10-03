@@ -2,7 +2,7 @@ namespace bb.db.Interfaces;
 
 public interface IMongoDbBase<T>
 {
-    T GetAll();
+    IReadOnlyList<T> GetAll();
     T? GetById(Guid id);
     void Create(T item);
     void Update(Guid id, T item);

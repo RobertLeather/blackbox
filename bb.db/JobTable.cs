@@ -51,9 +51,4 @@ public class JobTable : IMongoDbBase<Job>
         var update = Builders<Job>.Update.Set(job => job.Status, status);
         _jobs.UpdateOne(job => job.Id == id, update);
     }
-
-    Job IMongoDbBase<Job>.GetAll()
-    {
-        throw new NotImplementedException();
-    }
 }
