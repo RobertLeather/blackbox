@@ -51,6 +51,8 @@ public sealed class JobProcessorTests
         var results = CreateInsertCollectionMock(resultInserts);
         var errorInserts = new List<JobError>();
         var errors = CreateInsertCollectionMock(errorInserts);
+        var crashInserts = new List<CrashReport>();
+        var crashes = CreateInsertCollectionMock(crashInserts);
 
         byte[]? publishedBody = null;
         var properties = CreatePropertiesMock();
@@ -81,6 +83,7 @@ public sealed class JobProcessorTests
             new bb.db.JobTable(jobs.Object),
             new bb.db.JobResultTable(results.Object),
             new bb.db.JobErrorTable(errors.Object),
+            new bb.db.CrashReportTable(crashes.Object),
             new ResultManagement(rabbit),
             new ErrorManagement(rabbit),
             executor.Object);
@@ -90,6 +93,7 @@ public sealed class JobProcessorTests
         Assert.HasCount(1, resultInserts);
         Assert.AreEqual(JobStatus.Succeeded, resultInserts[0].Status);
         Assert.IsEmpty(errorInserts);
+        Assert.IsEmpty(crashInserts);
         Assert.IsNotNull(publishedBody);
         executor.Verify(
             e => e.Execute("echo hi", It.Is<IReadOnlyDictionary<string, string>>(env => env["A"] == "1")),
@@ -135,6 +139,8 @@ public sealed class JobProcessorTests
         var results = CreateInsertCollectionMock(resultInserts);
         var errorInserts = new List<JobError>();
         var errors = CreateInsertCollectionMock(errorInserts);
+        var crashInserts = new List<CrashReport>();
+        var crashes = CreateInsertCollectionMock(crashInserts);
 
         var properties = CreatePropertiesMock();
         var channel = CreateOpenChannelMock();
@@ -162,9 +168,11 @@ public sealed class JobProcessorTests
             new bb.db.JobTable(jobs.Object),
             new bb.db.JobResultTable(results.Object),
             new bb.db.JobErrorTable(errors.Object),
+            new bb.db.CrashReportTable(crashes.Object),
             new ResultManagement(rabbit),
             new ErrorManagement(rabbit),
-            executor.Object);
+            executor.Object,
+            agentHost: "test-agent");
 
         var ex = Assert.ThrowsExactly<InvalidOperationException>(() => processor.ProcessJob(job));
 
@@ -172,6 +180,10 @@ public sealed class JobProcessorTests
         Assert.IsEmpty(resultInserts);
         Assert.HasCount(1, errorInserts);
         Assert.AreEqual(jobId, errorInserts[0].JobId);
+        Assert.HasCount(1, crashInserts);
+        Assert.AreEqual(jobId, crashInserts[0].JobId);
+        Assert.AreEqual("agent", crashInserts[0].Source);
+        Assert.AreEqual("test-agent", crashInserts[0].AgentHost);
     }
 
     [TestMethod]

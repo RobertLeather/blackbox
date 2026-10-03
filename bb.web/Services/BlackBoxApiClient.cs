@@ -5,6 +5,10 @@ using TaskModel = bb.domain.Task;
 using TaskStep = bb.domain.TaskStep;
 using User = bb.domain.User;
 using Job = bb.domain.Job;
+using Package = bb.domain.Package;
+using License = bb.domain.License;
+using Report = bb.domain.Report;
+using CrashReport = bb.domain.CrashReport;
 
 namespace bb.web.Services;
 
@@ -76,6 +80,67 @@ public sealed class BlackBoxApiClient
 
     public Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken = default)
         => DeleteAsync($"users/{userId}", cancellationToken);
+
+    public Task<IReadOnlyList<Package>> GetPackagesAsync(CancellationToken cancellationToken = default)
+        => GetListAsync<Package>("packages", cancellationToken);
+
+    public Task<Package?> GetPackageAsync(Guid packageId, CancellationToken cancellationToken = default)
+        => GetOrNullAsync<Package>($"packages/{packageId}", cancellationToken);
+
+    public Task<Package> CreatePackageAsync(Package package, CancellationToken cancellationToken = default)
+        => PostAsync<Package, Package>("packages", package, cancellationToken);
+
+    public Task<Package> UpdatePackageAsync(Guid packageId, Package package, CancellationToken cancellationToken = default)
+        => PutAsync<Package, Package>($"packages/{packageId}", package, cancellationToken);
+
+    public Task DeletePackageAsync(Guid packageId, CancellationToken cancellationToken = default)
+        => DeleteAsync($"packages/{packageId}", cancellationToken);
+
+    public Task<IReadOnlyList<License>> GetLicensesAsync(CancellationToken cancellationToken = default)
+        => GetListAsync<License>("licenses", cancellationToken);
+
+    public Task<License?> GetLicenseAsync(Guid licenseId, CancellationToken cancellationToken = default)
+        => GetOrNullAsync<License>($"licenses/{licenseId}", cancellationToken);
+
+    public Task<License> CreateLicenseAsync(License license, CancellationToken cancellationToken = default)
+        => PostAsync<License, License>("licenses", license, cancellationToken);
+
+    public Task<License> UpdateLicenseAsync(Guid licenseId, License license, CancellationToken cancellationToken = default)
+        => PutAsync<License, License>($"licenses/{licenseId}", license, cancellationToken);
+
+    public Task DeleteLicenseAsync(Guid licenseId, CancellationToken cancellationToken = default)
+        => DeleteAsync($"licenses/{licenseId}", cancellationToken);
+
+    public Task<IReadOnlyList<Report>> GetReportsAsync(CancellationToken cancellationToken = default)
+        => GetListAsync<Report>("reports", cancellationToken);
+
+    public Task<Report?> GetReportAsync(Guid reportId, CancellationToken cancellationToken = default)
+        => GetOrNullAsync<Report>($"reports/{reportId}", cancellationToken);
+
+    public Task<Report> GenerateReportAsync(GenerateReportRequest request, CancellationToken cancellationToken = default)
+        => PostAsync<GenerateReportRequest, Report>("reports/generate", request, cancellationToken);
+
+    public Task DeleteReportAsync(Guid reportId, CancellationToken cancellationToken = default)
+        => DeleteAsync($"reports/{reportId}", cancellationToken);
+
+    public async Task<byte[]> DownloadReportAsync(Guid reportId, CancellationToken cancellationToken = default)
+    {
+        using var response = await _http.GetAsync($"reports/{reportId}/download", cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+    }
+
+    public Task<IReadOnlyList<CrashReport>> GetCrashReportsAsync(CancellationToken cancellationToken = default)
+        => GetListAsync<CrashReport>("crash-reports", cancellationToken);
+
+    public Task<CrashReport?> GetCrashReportAsync(Guid crashReportId, CancellationToken cancellationToken = default)
+        => GetOrNullAsync<CrashReport>($"crash-reports/{crashReportId}", cancellationToken);
+
+    public Task<CrashReport> IngestCrashReportAsync(CrashReport crashReport, CancellationToken cancellationToken = default)
+        => PostAsync<CrashReport, CrashReport>("crash-reports", crashReport, cancellationToken);
+
+    public Task DeleteCrashReportAsync(Guid crashReportId, CancellationToken cancellationToken = default)
+        => DeleteAsync($"crash-reports/{crashReportId}", cancellationToken);
 
     private async Task<IReadOnlyList<T>> GetListAsync<T>(string path, CancellationToken cancellationToken)
     {

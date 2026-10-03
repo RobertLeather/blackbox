@@ -48,11 +48,11 @@ bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 
 | Project | Path | Role | Status |
 |-|-|-|-|
-| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Users pages + `BlackBoxApiClient` via `ApiUrl`. Reports deferred until P3 model. |
-| `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports. | Tasks, task-steps, users, jobs: full CRUD for tasks/task-steps/users; jobs `GET`/`POST` with detail. |
-| `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult; JobError create/get. |
-| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`. |
-| `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Resolves TaskSteps, runs commands over SSH to Kali, persists + publishes results/errors. |
+| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Users / Packages / Licenses / Reports / Crash reports + `BlackBoxApiClient` via `ApiUrl`. |
+| `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports. | Full CRUD for tasks/task-steps/users/packages/licenses; jobs `GET`/`POST`; report generate/download; crash ingest. |
+| `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult/Package/License/Report/CrashReport; JobError create/get. |
+| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Packages, Licenses, Reports, CrashReports, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`, `ReportFormat`. |
+| `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Resolves TaskSteps, runs commands over SSH to Kali, persists + publishes results/errors, writes `CrashReport` on failure. |
 | `bb.kali` | `bb.kali/` | Kali Linux image with Metasploit and SSH. | Wired into `docker-compose.yml` and `docker-compose.dev.yml` (SSH on port 22 / host `2222`). |
 | `bb.queue` | `bb.queue/` | RabbitMQ manager, job encode/decode, publish/consume helpers. | Job/result/error publish helpers; AES-GCM encryption after zstd. |
 | `bb.queue.server` | `bb.queue.server/` | RabbitMQ 3.13 management Dockerfile. | Working. |
@@ -74,7 +74,7 @@ Infrastructure compose files:
 | Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`, `JobTable.cs`, `JobResultTable.cs`, `JobErrorTable.cs` |
 | Queue | `bb.queue/RabbitMqManager.cs`, `JobManagement.cs`, `ResultManagement.cs`, `ErrorManagement.cs`, `JobMessageCodec.cs`, `JobDelivery.cs`, `setup.cs` |
 | API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs`, `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs` |
-| Web | `bb.web/Program.cs`; `Services/BlackBoxApiClient.cs`, `Services/ApiModels.cs`; pages under `Components/Pages/{Tasks,Jobs,Users}` |
+| Web | `bb.web/Program.cs`; `Services/BlackBoxApiClient.cs`, `Services/ApiModels.cs`; pages under `Components/Pages/{Tasks,Jobs,Users,Packages,Licenses,Reports,CrashReports}` |
 | Agent | `bb.agent/Program.cs`, `JobProcessor.cs`, `SshCommandExecutor.cs`, `ICommandExecutor.cs` |
 | Seed / infra | `bb.db.server/init-mongo.js`; `docker-compose.yml`; `docker-compose.dev.yml` |
 | Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs` |
@@ -176,6 +176,74 @@ Source: `bb.domain/User.cs`
 
 Mongo collection: `usertable` (via `UserTable`). Seed index: unique on `email`.
 
+### Package
+
+Source: `bb.domain/Package.cs`
+
+| Field | Type | Notes |
+|-|-|-|
+| `Id` | `Guid` | |
+| `Name` | `string` | Required. |
+| `Version` | `string` | Defaults to `1.0.0`. |
+| `Description` | `string` | |
+| `InstallCommand` | `string` | Agent install hook (still SSH command string for now). |
+| `DefaultCommand` | `string` | Optional default run command. |
+| `IsActive` | `bool` | |
+| `CreatedAt` | `DateTime` | |
+
+Mongo collection: `packagetable` (via `PackageTable`).
+
+### License
+
+Source: `bb.domain/License.cs`
+
+| Field | Type | Notes |
+|-|-|-|
+| `Id` | `Guid` | |
+| `Key` | `string` | Unique entitlement key. |
+| `ProductName` | `string` | |
+| `PackageId` | `Guid?` | Optional linked package. |
+| `AssignedUserId` | `Guid?` | Optional assignee. |
+| `ExpiresAt` | `DateTime?` | |
+| `IsActive` | `bool` | |
+| `CreatedAt` | `DateTime` | |
+
+Mongo collection: `licensetable` (via `LicenseTable`).
+
+### Report
+
+Source: `bb.domain/Report.cs`
+
+| Field | Type | Notes |
+|-|-|-|
+| `Id` | `Guid` | |
+| `Title` | `string` | |
+| `JobId` | `Guid?` | Source job when generated from job detail. |
+| `GeneratedByUserId` | `Guid?` | |
+| `Format` | `ReportFormat` | `Json` / `Text` / `Html`. |
+| `Summary` | `string` | Short status line. |
+| `Content` | `string` | Full downloadable body. |
+| `GeneratedAt` | `DateTime` | |
+
+Mongo collection: `reporttable` (via `ReportTable`). Generate via `POST /reports/generate`.
+
+### CrashReport
+
+Source: `bb.domain/CrashReport.cs`
+
+| Field | Type | Notes |
+|-|-|-|
+| `Id` | `Guid` | |
+| `JobId` | `Guid?` | Set when failure is tied to a job. |
+| `AgentHost` | `string` | |
+| `Message` | `string` | Required. |
+| `StackTrace` | `string?` | |
+| `Source` | `string` | `agent` or `api` (ingest). |
+| `OccurredAt` | `DateTime` | |
+| `ReceivedAt` | `DateTime` | |
+
+Mongo collection: `crashreporttable` (via `CrashReportTable`). Agents write on job failure; API accepts `POST /crash-reports`.
+
 ### Queue (management metadata)
 
 Source: `bb.domain/queue/Queue.cs`
@@ -250,6 +318,25 @@ Base app: Minimal APIs in `bb.api/Program.cs`. Dev OpenAPI + Swagger UI enabled 
 | `GET` | `/jobs` | All jobs via `JobFactory` → `JobTable.GetAll()` |
 | `GET` | `/jobs/{jobId}` | Job detail with latest `Result` and `Error`, or 404 |
 | `POST` | `/jobs` | Build job from task + optional step env overrides, persist, enqueue |
+| `GET` | `/packages` | All packages |
+| `GET` | `/packages/{packageId}` | Single package or 404 |
+| `POST` | `/packages` | Create package |
+| `PUT` | `/packages/{packageId}` | Replace package or 404 |
+| `DELETE` | `/packages/{packageId}` | Delete package or 404 |
+| `GET` | `/licenses` | All licenses |
+| `GET` | `/licenses/{licenseId}` | Single license or 404 |
+| `POST` | `/licenses` | Create license (unique key; optional package/user checks) |
+| `PUT` | `/licenses/{licenseId}` | Replace license or 404 |
+| `DELETE` | `/licenses/{licenseId}` | Delete license or 404 |
+| `GET` | `/reports` | All reports |
+| `GET` | `/reports/{reportId}` | Single report or 404 |
+| `POST` | `/reports/generate` | Build report content from job detail (`GenerateReportRequest`) |
+| `GET` | `/reports/{reportId}/download` | Download report body as file |
+| `DELETE` | `/reports/{reportId}` | Delete report or 404 |
+| `GET` | `/crash-reports` | All crash reports |
+| `GET` | `/crash-reports/{crashReportId}` | Single crash report or 404 |
+| `POST` | `/crash-reports` | Ingest crash report |
+| `DELETE` | `/crash-reports/{crashReportId}` | Delete crash report or 404 |
 
 RabbitMQ host/credentials come from `RABBITMQ_HOST` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD`.
 
@@ -268,14 +355,18 @@ Connection string: `ConnectionString` or `MONGODB_CONNECTION_STRING`, default `m
 | `jobtable` | `JobTable` | `Create`, `GetAll`, `GetById`, `Update`, `UpdateStatus`, `Delete` | — |
 | `jobresulttable` | `JobResultTable` | `Create`, `GetAll`, `GetById`, `GetByJobId`, `Update`, `Delete` | — |
 | `joberrortable` | `JobErrorTable` | `Create`, `GetAll`, `GetById`, `GetByJobId` | — |
+| `packagetable` | `PackageTable` | `Create`, `GetAll`, `GetById`, `Update`, `Delete` | — |
+| `licensetable` | `LicenseTable` | `Create`, `GetAll`, `GetById`, `GetByKey`, `Update`, `Delete` | — |
+| `reporttable` | `ReportTable` | `Create`, `GetAll`, `GetById`, `GetByJobId`, `Update`, `Delete` | — |
+| `crashreporttable` | `CrashReportTable` | `Create`, `GetAll`, `GetById`, `GetByJobId`, `Update`, `Delete` | — |
 
-Seed data (`bb.db.server/init-mongo.js`): 3 sample users with `id` values, 1 smoke task (`5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22`), 1 task step with command `echo "blackbox-poc:$GREETING"`, empty job/result/error collections.
+Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` values, 1 smoke task (`5fceeff4-a1c1-4b8c-810f-2affc95bfc22`), 1 task step with command `echo "blackbox-poc:$GREETING"`, 1 package + 1 license, empty job/result/error/report/crash collections.
 
 `IMongoDbBase<T>.GetAll()` returns `IReadOnlyList<T>` and matches the table implementations.
 
 ## Web UI
 
-`bb.web` is a Fluent UI Blazor Server admin app. Theme switcher remains. Nav: Home, Tasks, Jobs, Users.
+`bb.web` is a Fluent UI Blazor Server admin app. Theme switcher remains. Nav: Home, Tasks, Jobs, Packages, Licenses, Reports, Crash reports, Users.
 
 | Route | Page | Behavior |
 |-|-|-|
@@ -285,9 +376,14 @@ Seed data (`bb.db.server/init-mongo.js`): 3 sample users with `id` values, 1 smo
 | `/jobs` | Job list | List jobs by created time |
 | `/jobs/new` | Create job | Pick task + active user, override step env, enqueue |
 | `/jobs/{jobId}` | Job detail | Status, steps, result stdout/stderr, error; auto-refresh while queued/running |
+| `/packages` | Packages | List/create/activate/delete packages |
+| `/licenses` | Licenses | List/create/activate/delete licenses |
+| `/reports` | Reports | Generate from job; list/download/delete |
+| `/reports/{reportId}` | Report detail | Summary + full content |
+| `/crash-reports` | Crash reports | List agent/API crashes; manual ingest |
 | `/users` | Users | List users; create; activate/deactivate via switch |
 
-HTTP access goes through `bb.web.Services.BlackBoxApiClient` (`AddHttpClient`). Base URL from config/env `ApiUrl` (appsettings default `http://localhost:5037`; compose `http://bb-api:8080`). Project references `bb.domain` for shared records. Reports UI waits on the P3 report model.
+HTTP access goes through `bb.web.Services.BlackBoxApiClient` (`AddHttpClient`). Base URL from config/env `ApiUrl` (appsettings default `http://localhost:5037`; compose `http://bb-api:8080`). Project references `bb.domain` for shared records.
 
 ## Conventions for agents
 
@@ -296,7 +392,7 @@ HTTP access goes through `bb.web.Services.BlackBoxApiClient` (`AddHttpClient`). 
 - Prefer constructor DI already used by factories/tables.
 - Add or extend tests in `bb.test` for every new feature (MSTest + Moq patterns already present).
 - Internals are visible to `bb.test` from `bb.db`, `bb.queue`, and `bb.agent`.
-- Do not invent packages/licenses/reports schemas until domain records for them are added here.
+- Extend packages/licenses/reports/crash-report schemas in `bb.domain` first, then tables/API/UI.
 - When changing queue payloads, update codec tests and keep compress-then-encrypt order.
 - Local infra: `docker compose -f docker-compose.dev.yml up -d` then run API/agent/web from the host debugger. For host agent → Kali use `KALI_HOST=localhost` and `KALI_PORT=2222`.
 - After finishing a backlog item, check it off in this file in the same change and document any new field, route, collection, or queue.
@@ -325,7 +421,7 @@ dotnet test bb.test/bb.test.csproj
 
 ## Suggested next vertical slice
 
-P0–P2 are in place (job pipeline, CRUD/API, admin UI). Next useful slice is auth and the P3 product models (packages/licenses/reports), then scheduling.
+P0–P3 product models are in place (packages/licenses/reports/crash reports). Next useful slice is auth, then scheduling and target inventory.
 
 ## Todo — elements to create
 
@@ -362,14 +458,14 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 - [x] Pages: Task list/detail/editor (including TaskSteps + env vars).
 - [x] Pages: create Job from Task, monitor Job status, view results.
 - [x] Pages: Users (list/activate).
-- [ ] Pages: Reports (once report model exists). — blocked on P3 report model.
+- [x] Pages: Reports (once report model exists).
 
 ### P3 — Product features named in the original overview
 
-- [ ] Packages model + API + UI (what can be installed/run on agents).
-- [ ] Licenses model + API + UI.
-- [ ] Reports generation/storage/download.
-- [ ] Crash report intake from agents (`error` queue → API/DB → UI).
+- [x] Packages model + API + UI (what can be installed/run on agents).
+- [x] Licenses model + API + UI.
+- [x] Reports generation/storage/download.
+- [x] Crash report intake from agents (`error` queue → API/DB → UI). — agent writes `CrashReport` on job failure; API ingest + UI list.
 - [ ] Scheduling / daily automated runs (overview goal).
 - [ ] Target inventory (identified / self-identified hosts).
 

@@ -1,0 +1,149 @@
+@page "/crash-reports"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
+
+<PageTitle>Crash reports</PageTitle>
+
+<div class="page-header">
+    <h1>Crash reports</h1>
+    <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="ToggleCreateForm">@(_showCreate ? "Cancel" : "Ingest crash")</FluentButton>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+@if (!string.IsNullOrWhiteSpace(_status))
+{
+    <div class="alert alert-success">@_status</div>
+}
+
+@if (_showCreate)
+{
+    <FluentCard Class="editor-card">
+        <h3>Ingest crash report</h3>
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="8" Style="max-width: 36rem;">
+            <FluentTextField @bind-Value="_newCrash.AgentHost" Label="Agent host" Style="width:100%;" />
+            <FluentTextField @bind-Value="_newCrash.Message" Label="Message" Style="width:100%;" />
+            <FluentTextArea @bind-Value="_stackTrace" Label="Stack trace" Rows="4" Style="width:100%;" />
+            <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="IngestAsync">Submit</FluentButton>
+        </FluentStack>
+    </FluentCard>
+}
+
+@if (_loading)
+{
+    <p>Loading crash reports…</p>
+}
+else if (_crashes.Count == 0)
+{
+    <p>No crash reports yet. Agent failures and API ingest appear here.</p>
+}
+else
+{
+    <FluentDataGrid Items="@_crashes.AsQueryable()" TGridItem="CrashReport" GridTemplateColumns="1fr 1fr 2fr 1fr 1fr" Style="width:100%;">
+        <PropertyColumn Title="Received" Property="@(c => c!.ReceivedAt)" Format="u" Sortable="true" />
+        <PropertyColumn Title="Source" Property="@(c => c!.Source)" />
+        <PropertyColumn Title="Message" Property="@(c => c!.Message)" />
+        <PropertyColumn Title="Agent" Property="@(c => c!.AgentHost)" />
+        <TemplateColumn Title="">
+            <FluentButton Appearance="Appearance.Outline" Disabled="@_busy" OnClick="@(() => DeleteAsync(context))">Delete</FluentButton>
+        </TemplateColumn>
+    </FluentDataGrid>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private bool _showCreate;
+    private string? _error;
+    private string? _status;
+    private List<CrashReport> _crashes = [];
+    private CrashReport _newCrash = CreateBlank();
+    private string _stackTrace = "";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _crashes = (await Api.GetCrashReportsAsync()).OrderByDescending(item => item.ReceivedAt).ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ToggleCreateForm()
+    {
+        _showCreate = !_showCreate;
+        _newCrash = CreateBlank();
+        _stackTrace = "";
+        _error = null;
+        _status = null;
+    }
+
+    private async Task IngestAsync()
+    {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            _newCrash.Source = "api";
+            _newCrash.StackTrace = _stackTrace;
+            _newCrash.OccurredAt = DateTime.UtcNow;
+            await Api.IngestCrashReportAsync(_newCrash);
+            _showCreate = false;
+            _newCrash = CreateBlank();
+            _stackTrace = "";
+            _status = "Crash report ingested.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(CrashReport crashReport)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.DeleteCrashReportAsync(crashReport.Id);
+            _status = "Crash report deleted.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static CrashReport CreateBlank() => new()
+    {
+        Id = Guid.Empty,
+        AgentHost = Environment.MachineName,
+        Message = "",
+        StackTrace = "",
+        Source = "api",
+    };
+}

@@ -1,0 +1,70 @@
+@page "/reports/{ReportId:guid}"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
+@inject NavigationManager Nav
+@inject IConfiguration Config
+
+<PageTitle>Report detail</PageTitle>
+
+<div class="page-header">
+    <h1>Report detail</h1>
+    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8">
+        <FluentAnchor Href="@_downloadUrl" Appearance="Appearance.Accent" Target="_blank">Download</FluentAnchor>
+        <FluentButton Appearance="Appearance.Neutral" OnClick="@(() => Nav.NavigateTo("reports"))">Back</FluentButton>
+    </FluentStack>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else if (_loading)
+{
+    <p>Loading report…</p>
+}
+else if (_report is { } report)
+{
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8" Style="max-width: 56rem;">
+        <p><strong>Title:</strong> @report.Title</p>
+        <p><strong>Format:</strong> @report.Format</p>
+        <p><strong>Generated:</strong> @report.GeneratedAt.ToString("u")</p>
+        @if (report.JobId is Guid jobId)
+        {
+            <p><strong>Job:</strong> <a href="@($"jobs/{jobId}")">@jobId</a></p>
+        }
+        <p><strong>Summary:</strong> @report.Summary</p>
+        <h2>Content</h2>
+        <pre class="output-block">@report.Content</pre>
+    </FluentStack>
+}
+
+@code {
+    [Parameter] public Guid ReportId { get; set; }
+
+    private bool _loading = true;
+    private string? _error;
+    private Report? _report;
+    private string _downloadUrl = "#";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var apiBase = (Config["ApiUrl"] ?? Environment.GetEnvironmentVariable("ApiUrl") ?? "http://localhost:5037").TrimEnd('/');
+        _downloadUrl = $"{apiBase}/reports/{ReportId}/download";
+        try
+        {
+            _report = await Api.GetReportAsync(ReportId);
+            if (_report is null)
+            {
+                _error = "Report not found.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

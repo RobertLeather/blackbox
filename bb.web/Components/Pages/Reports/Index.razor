@@ -1,0 +1,162 @@
+@page "/reports"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
+@inject NavigationManager Nav
+@inject IConfiguration Config
+
+<PageTitle>Reports</PageTitle>
+
+<div class="page-header">
+    <h1>Reports</h1>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+@if (!string.IsNullOrWhiteSpace(_status))
+{
+    <div class="alert alert-success">@_status</div>
+}
+
+<FluentCard Class="editor-card">
+    <h3>Generate from job</h3>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8" Style="max-width: 36rem;">
+        <label>
+            Job
+            <select class="form-select" @bind="_selectedJobId">
+                <option value="@Guid.Empty">Select a job…</option>
+                @foreach (var job in _jobs)
+                {
+                    <option value="@job.Id">@job.Name (@job.Status)</option>
+                }
+            </select>
+        </label>
+        <FluentTextField @bind-Value="_title" Label="Title (optional)" Style="width:100%;" />
+        <label>
+            Format
+            <select class="form-select" @bind="_format">
+                <option value="@ReportFormat.Json">JSON</option>
+                <option value="@ReportFormat.Text">Text</option>
+                <option value="@ReportFormat.Html">HTML</option>
+            </select>
+        </label>
+        <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="GenerateAsync">Generate report</FluentButton>
+    </FluentStack>
+</FluentCard>
+
+@if (_loading)
+{
+    <p>Loading reports…</p>
+}
+else if (_reports.Count == 0)
+{
+    <p>No reports yet. Generate one from a completed job.</p>
+}
+else
+{
+    <FluentDataGrid Items="@_reports.AsQueryable()" TGridItem="Report" GridTemplateColumns="2fr 1fr 1fr 1fr 1.5fr" Style="width:100%;">
+        <PropertyColumn Title="Title" Property="@(r => r!.Title)" Sortable="true" />
+        <PropertyColumn Title="Format" Property="@(r => r!.Format)" />
+        <PropertyColumn Title="Generated" Property="@(r => r!.GeneratedAt)" Format="u" Sortable="true" />
+        <TemplateColumn Title="Summary">
+            <span title="@context.Summary">@(context.Summary.Length > 48 ? context.Summary[..48] + "…" : context.Summary)</span>
+        </TemplateColumn>
+        <TemplateColumn Title="">
+            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="4">
+                <FluentButton Appearance="Appearance.Lightweight" OnClick="@(() => Nav.NavigateTo($"reports/{context.Id}"))">Open</FluentButton>
+                <FluentAnchor Href="@DownloadUrl(context.Id)" Appearance="Appearance.Lightweight" Target="_blank">Download</FluentAnchor>
+                <FluentButton Appearance="Appearance.Outline" Disabled="@_busy" OnClick="@(() => DeleteAsync(context))">Delete</FluentButton>
+            </FluentStack>
+        </TemplateColumn>
+    </FluentDataGrid>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _status;
+    private string? _title;
+    private Guid _selectedJobId = Guid.Empty;
+    private ReportFormat _format = ReportFormat.Json;
+    private List<Report> _reports = [];
+    private List<Job> _jobs = [];
+    private string _apiBase = "http://localhost:5037";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _apiBase = (Config["ApiUrl"] ?? Environment.GetEnvironmentVariable("ApiUrl") ?? "http://localhost:5037").TrimEnd('/');
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _reports = (await Api.GetReportsAsync()).OrderByDescending(report => report.GeneratedAt).ToList();
+            _jobs = (await Api.GetJobsAsync()).OrderByDescending(job => job.CreatedAt).ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string DownloadUrl(Guid reportId) => $"{_apiBase}/reports/{reportId}/download";
+
+    private async Task GenerateAsync()
+    {
+        if (_selectedJobId == Guid.Empty)
+        {
+            _error = "Select a job.";
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            var report = await Api.GenerateReportAsync(new GenerateReportRequest
+            {
+                JobId = _selectedJobId,
+                Title = _title,
+                Format = _format,
+            });
+            _status = $"Generated {report.Title}.";
+            Nav.NavigateTo($"reports/{report.Id}");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(Report report)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.DeleteReportAsync(report.Id);
+            _status = $"Deleted {report.Title}.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

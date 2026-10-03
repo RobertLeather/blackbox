@@ -26,17 +26,28 @@ public class MongoService
         };
         ConventionRegistry.Register("bb.camelCase", conventions, _ => true);
 
-        // User.Id must map to element "id", not Mongo's ObjectId _id.
-        if (!BsonClassMap.IsClassMapRegistered(typeof(bb.domain.User)))
+        // Domain Id properties map to element "id", not Mongo's ObjectId _id.
+        RegisterIdElementMap<bb.domain.User>(user => user.Id);
+        RegisterIdElementMap<bb.domain.Package>(package => package.Id);
+        RegisterIdElementMap<bb.domain.License>(license => license.Id);
+        RegisterIdElementMap<bb.domain.Report>(report => report.Id);
+        RegisterIdElementMap<bb.domain.CrashReport>(crashReport => crashReport.Id);
+    }
+
+    private static void RegisterIdElementMap<T>(System.Linq.Expressions.Expression<Func<T, object>> idMember)
+    {
+        if (BsonClassMap.IsClassMapRegistered(typeof(T)))
         {
-            BsonClassMap.RegisterClassMap<bb.domain.User>(cm =>
-            {
-                cm.AutoMap();
-                cm.SetIgnoreExtraElements(true);
-                cm.MapMember(user => user.Id).SetElementName("id");
-                cm.SetIdMember(null!);
-            });
+            return;
         }
+
+        BsonClassMap.RegisterClassMap<T>(cm =>
+        {
+            cm.AutoMap();
+            cm.SetIgnoreExtraElements(true);
+            cm.MapMember(idMember).SetElementName("id");
+            cm.SetIdMember(null!);
+        });
     }
 
     public MongoService()

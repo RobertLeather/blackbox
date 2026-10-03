@@ -26,6 +26,7 @@ var taskStepTable = new TaskStepTable(mongoService);
 var jobTable = new JobTable(mongoService);
 var jobResultTable = new JobResultTable(mongoService);
 var jobErrorTable = new JobErrorTable(mongoService);
+var crashReportTable = new CrashReportTable(mongoService);
 
 Console.WriteLine($"Connecting to Kali SSH at {kaliHost}:{kaliPort} as {kaliUsername}...");
 using var commandExecutor = new SshCommandExecutor(kaliHost, kaliPort, kaliUsername, kaliPassword);
@@ -36,9 +37,11 @@ var processor = new JobProcessor(
     jobTable,
     jobResultTable,
     jobErrorTable,
+    crashReportTable,
     resultManagement,
     errorManagement,
-    commandExecutor);
+    commandExecutor,
+    agentHost: Environment.GetEnvironmentVariable("AGENT_HOST") ?? Environment.MachineName);
 
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, eventArgs) =>

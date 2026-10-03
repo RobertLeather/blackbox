@@ -9,26 +9,34 @@ public class JobProcessor
     private readonly bb.db.JobTable _jobs;
     private readonly bb.db.JobResultTable _results;
     private readonly bb.db.JobErrorTable _errors;
+    private readonly bb.db.CrashReportTable _crashReports;
     private readonly ResultManagement _resultsQueue;
     private readonly ErrorManagement _errorsQueue;
     private readonly ICommandExecutor _commandExecutor;
+    private readonly string _agentHost;
 
     public JobProcessor(
         bb.db.TaskStepTable taskSteps,
         bb.db.JobTable jobs,
         bb.db.JobResultTable results,
         bb.db.JobErrorTable errors,
+        bb.db.CrashReportTable crashReports,
         ResultManagement resultsQueue,
         ErrorManagement errorsQueue,
-        ICommandExecutor commandExecutor)
+        ICommandExecutor commandExecutor,
+        string? agentHost = null)
     {
         _taskSteps = taskSteps;
         _jobs = jobs;
         _results = results;
         _errors = errors;
+        _crashReports = crashReports;
         _resultsQueue = resultsQueue;
         _errorsQueue = errorsQueue;
         _commandExecutor = commandExecutor;
+        _agentHost = string.IsNullOrWhiteSpace(agentHost)
+            ? Environment.MachineName
+            : agentHost;
     }
 
     public void ProcessJob(Job job)
@@ -111,6 +119,19 @@ public class JobProcessor
             _errors.Create(error);
             _errorsQueue.PublishError(error);
             _jobs.UpdateStatus(job.Id, JobStatus.Failed);
+
+            _crashReports.Create(new CrashReport
+            {
+                Id = Guid.NewGuid(),
+                JobId = job.Id,
+                AgentHost = _agentHost,
+                Message = ex.Message,
+                StackTrace = ex.ToString(),
+                Source = "agent",
+                OccurredAt = DateTime.UtcNow,
+                ReceivedAt = DateTime.UtcNow,
+            });
+
             throw;
         }
     }

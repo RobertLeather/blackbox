@@ -84,3 +84,47 @@ appDb.joberrortable.drop();
 appDb.createCollection('joberrortable');
 appDb.joberrortable.createIndex({ id: 1 }, { unique: true });
 appDb.joberrortable.createIndex({ jobId: 1 });
+
+appDb.packagetable.drop();
+appDb.createCollection('packagetable');
+appDb.packagetable.insertMany([
+  {
+    id: 'p1111111-1111-1111-1111-111111111111',
+    name: 'nmap-basics',
+    version: '1.0.0',
+    description: 'Basic network scan package for agents.',
+    installCommand: 'echo "install nmap-basics"',
+    defaultCommand: 'nmap -sn 127.0.0.1',
+    isActive: true,
+    createdAt: new Date()
+  }
+]);
+appDb.packagetable.createIndex({ id: 1 }, { unique: true });
+appDb.packagetable.createIndex({ name: 1 }, { unique: true });
+
+appDb.licensetable.drop();
+appDb.createCollection('licensetable');
+appDb.licensetable.insertMany([
+  {
+    id: 'l1111111-1111-1111-1111-111111111111',
+    key: 'BB-DEMO-LICENSE-001',
+    productName: 'Black Boxes PoC',
+    packageId: 'p1111111-1111-1111-1111-111111111111',
+    assignedUserId: 'a1111111-1111-1111-1111-111111111111',
+    expiresAt: null,
+    isActive: true,
+    createdAt: new Date()
+  }
+]);
+appDb.licensetable.createIndex({ id: 1 }, { unique: true });
+appDb.licensetable.createIndex({ key: 1 }, { unique: true });
+
+appDb.reporttable.drop();
+appDb.createCollection('reporttable');
+appDb.reporttable.createIndex({ id: 1 }, { unique: true });
+appDb.reporttable.createIndex({ jobId: 1 });
+
+appDb.crashreporttable.drop();
+appDb.createCollection('crashreporttable');
+appDb.crashreporttable.createIndex({ id: 1 }, { unique: true });
+appDb.crashreporttable.createIndex({ jobId: 1 });

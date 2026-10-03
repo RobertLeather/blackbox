@@ -30,3 +30,11 @@ public sealed class ApiErrorResponse
 {
     public string? Error { get; set; }
 }
+
+public sealed class GenerateReportRequest
+{
+    public required Guid JobId { get; set; }
+    public Guid? GeneratedByUserId { get; set; }
+    public string? Title { get; set; }
+    public bb.domain.ReportFormat Format { get; set; } = bb.domain.ReportFormat.Json;
+}
