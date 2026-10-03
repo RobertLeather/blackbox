@@ -9,6 +9,7 @@ using Package = bb.domain.Package;
 using License = bb.domain.License;
 using Report = bb.domain.Report;
 using CrashReport = bb.domain.CrashReport;
+using ScheduleTrigger = bb.domain.ScheduleTrigger;
 
 namespace bb.web.Services;
 
@@ -141,6 +142,21 @@ public sealed class BlackBoxApiClient
 
     public Task DeleteCrashReportAsync(Guid crashReportId, CancellationToken cancellationToken = default)
         => DeleteAsync($"crash-reports/{crashReportId}", cancellationToken);
+
+    public Task<IReadOnlyList<ScheduleTrigger>> GetSchedulesAsync(CancellationToken cancellationToken = default)
+        => GetListAsync<ScheduleTrigger>("schedules", cancellationToken);
+
+    public Task<ScheduleTrigger?> GetScheduleAsync(Guid scheduleId, CancellationToken cancellationToken = default)
+        => GetOrNullAsync<ScheduleTrigger>($"schedules/{scheduleId}", cancellationToken);
+
+    public Task<ScheduleTrigger> CreateScheduleAsync(ScheduleTrigger schedule, CancellationToken cancellationToken = default)
+        => PostAsync<ScheduleTrigger, ScheduleTrigger>("schedules", schedule, cancellationToken);
+
+    public Task<ScheduleTrigger> UpdateScheduleAsync(Guid scheduleId, ScheduleTrigger schedule, CancellationToken cancellationToken = default)
+        => PutAsync<ScheduleTrigger, ScheduleTrigger>($"schedules/{scheduleId}", schedule, cancellationToken);
+
+    public Task DeleteScheduleAsync(Guid scheduleId, CancellationToken cancellationToken = default)
+        => DeleteAsync($"schedules/{scheduleId}", cancellationToken);
 
     private async Task<IReadOnlyList<T>> GetListAsync<T>(string path, CancellationToken cancellationToken)
     {

@@ -78,6 +78,146 @@ body[data-theme="dark"] {
     padding: 1rem;
 }
 
+.schedule-layout {
+    display: grid;
+    grid-template-columns: minmax(18rem, 1.2fr) minmax(16rem, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.schedule-calendar-card,
+.schedule-list-card {
+    padding: 1rem;
+}
+
+.calendar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.calendar-header h2 {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+.calendar-weekdays,
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 0.35rem;
+}
+
+.calendar-weekdays {
+    margin-bottom: 0.35rem;
+    text-align: center;
+    font-size: 0.8rem;
+    opacity: 0.75;
+}
+
+.calendar-day {
+    position: relative;
+    min-height: 3rem;
+    border: 1px solid var(--neutral-stroke-rest, #d1d1d1);
+    border-radius: 6px;
+    background: var(--neutral-fill-layer-rest, transparent);
+    color: inherit;
+    cursor: pointer;
+    padding: 0.35rem;
+    text-align: left;
+}
+
+.calendar-day:hover:not(:disabled) {
+    border-color: var(--accent-fill-rest);
+}
+
+.calendar-day:disabled {
+    cursor: default;
+    opacity: 0.35;
+}
+
+.calendar-day-outside {
+    opacity: 0.35;
+}
+
+.calendar-day-has-schedule {
+    background: color-mix(in srgb, var(--accent-fill-rest) 18%, transparent);
+    border-color: var(--accent-fill-rest);
+}
+
+.calendar-day-selected {
+    outline: 2px solid var(--accent-fill-rest);
+    outline-offset: 1px;
+}
+
+.calendar-day-today .calendar-day-number {
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.calendar-day-number {
+    font-size: 0.95rem;
+}
+
+.calendar-day-count {
+    position: absolute;
+    right: 0.3rem;
+    bottom: 0.25rem;
+    font-size: 0.7rem;
+    background: var(--accent-fill-rest);
+    color: var(--neutral-fill-layer-rest, #fff);
+    border-radius: 999px;
+    min-width: 1.1rem;
+    text-align: center;
+    padding: 0 0.25rem;
+}
+
+.schedule-list-subtitle {
+    margin-top: 0;
+    opacity: 0.75;
+}
+
+.schedule-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.schedule-timeline-item {
+    display: grid;
+    grid-template-columns: 4.5rem 1fr;
+    gap: 0.75rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--neutral-stroke-divider-rest, #e0e0e0);
+}
+
+.schedule-time {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.schedule-meta {
+    font-size: 0.85rem;
+    opacity: 0.8;
+    margin-top: 0.2rem;
+}
+
+.schedule-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+    .schedule-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
 .form-select {
     display: block;
     width: 100%;

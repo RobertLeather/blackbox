@@ -128,3 +128,9 @@ appDb.crashreporttable.drop();
 appDb.createCollection('crashreporttable');
 appDb.crashreporttable.createIndex({ id: 1 }, { unique: true });
 appDb.crashreporttable.createIndex({ jobId: 1 });
+
+appDb.scheduletriggertable.drop();
+appDb.createCollection('scheduletriggertable');
+appDb.scheduletriggertable.createIndex({ id: 1 }, { unique: true });
+appDb.scheduletriggertable.createIndex({ nextRunAt: 1 });
+appDb.scheduletriggertable.createIndex({ taskId: 1 });

@@ -48,18 +48,18 @@ bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 
 | Project | Path | Role | Status |
 |-|-|-|-|
-| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Users / Packages / Licenses / Reports / Crash reports + `BlackBoxApiClient` via `ApiUrl`. |
-| `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports. | Full CRUD for tasks/task-steps/users/packages/licenses; jobs `GET`/`POST`; report generate/download; crash ingest. |
-| `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult/Package/License/Report/CrashReport; JobError create/get. |
-| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Packages, Licenses, Reports, CrashReports, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`, `ReportFormat`. |
+| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Schedule / Users / Packages / Licenses / Reports / Crash reports + `BlackBoxApiClient` via `ApiUrl`. |
+| `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports, schedules. | Full CRUD for tasks/task-steps/users/packages/licenses/schedules; jobs `GET`/`POST`; report generate/download; crash ingest; `ScheduleMonitorService` enqueues due jobs. |
+| `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult/Package/License/Report/CrashReport/ScheduleTrigger; JobError create/get. |
+| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Packages, Licenses, Reports, CrashReports, ScheduleTriggers, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`, `ReportFormat`, `ScheduleRecurrence`, `ScheduleDays`. |
 | `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Resolves TaskSteps, runs commands over SSH to Kali, persists + publishes results/errors, writes `CrashReport` on failure. |
 | `bb.kali` | `bb.kali/` | Kali Linux image with Metasploit and SSH. | Wired into `docker-compose.yml` and `docker-compose.dev.yml` (SSH on port 22 / host `2222`). |
 | `bb.queue` | `bb.queue/` | RabbitMQ manager, job encode/decode, publish/consume helpers. | Job/result/error publish helpers; AES-GCM encryption after zstd. |
 | `bb.queue.server` | `bb.queue.server/` | RabbitMQ 3.13 management Dockerfile. | Working. |
-| `bb.db.server` | `bb.db.server/` | MongoDB 7 Dockerfile + `init-mongo.js` seed data. | Seeds users/tasks/steps + empty job collections. |
-| `bb.test` | `bb.test/` | MSTest unit tests for queue + DB tables. | Codec, JobManagement, RabbitMqManager, tables, JobProcessor. |
+| `bb.db.server` | `bb.db.server/` | MongoDB 7 Dockerfile + `init-mongo.js` seed data. | Seeds users/tasks/steps + empty job/schedule collections. |
+| `bb.test` | `bb.test/` | MSTest unit + integration-style tests for queue, DB tables, agent, API schedule monitor. | Codec, JobManagement, RabbitMqManager, tables, JobProcessor, ScheduleCalculator/Factory/Monitor. |
 
-Infrastructure compose files:
+Infrastructure compose files (run with **Podman** in the development environment — `podman compose`, filenames keep the `docker-compose*.yml` convention):
 
 | File | Use |
 |-|-|
@@ -70,14 +70,14 @@ Infrastructure compose files:
 
 | Area | Files |
 |-|-|
-| Domain | `bb.domain/tasks/Task.cs`, `TaskStep.cs`, `EnvironmentalVariable.cs`; `bb.domain/queue-jobs/Job.cs`, `JobStatus.cs`, `JobStep.cs`, `JobResult.cs`, `JobError.cs`, `JobStepResult.cs`; `bb.domain/User.cs`; `bb.domain/queue/Queue.cs` |
-| Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`, `JobTable.cs`, `JobResultTable.cs`, `JobErrorTable.cs` |
+| Domain | `bb.domain/tasks/Task.cs`, `TaskStep.cs`, `EnvironmentalVariable.cs`; `bb.domain/queue-jobs/Job.cs`, `JobStatus.cs`, `JobStep.cs`, `JobResult.cs`, `JobError.cs`, `JobStepResult.cs`; `bb.domain/User.cs`; `bb.domain/ScheduleTrigger.cs`, `ScheduleRecurrence.cs`, `ScheduleDays.cs`; `bb.domain/queue/Queue.cs` |
+| Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`, `JobTable.cs`, `JobResultTable.cs`, `JobErrorTable.cs`, `ScheduleTriggerTable.cs` |
 | Queue | `bb.queue/RabbitMqManager.cs`, `JobManagement.cs`, `ResultManagement.cs`, `ErrorManagement.cs`, `JobMessageCodec.cs`, `JobDelivery.cs`, `setup.cs` |
-| API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs`, `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs` |
-| Web | `bb.web/Program.cs`; `Services/BlackBoxApiClient.cs`, `Services/ApiModels.cs`; pages under `Components/Pages/{Tasks,Jobs,Users,Packages,Licenses,Reports,CrashReports}` |
+| API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs`, `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs`, `ScheduleTriggerFactory.cs`, `ScheduleCalculator.cs`, `ScheduleMonitorService.cs` |
+| Web | `bb.web/Program.cs`; `Services/BlackBoxApiClient.cs`, `Services/ApiModels.cs`; pages under `Components/Pages/{Tasks,Jobs,Schedules,Users,Packages,Licenses,Reports,CrashReports}` |
 | Agent | `bb.agent/Program.cs`, `JobProcessor.cs`, `SshCommandExecutor.cs`, `ICommandExecutor.cs` |
 | Seed / infra | `bb.db.server/init-mongo.js`; `docker-compose.yml`; `docker-compose.dev.yml` |
-| Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs` |
+| Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs`, `ScheduleTriggerTableTests.cs`, `ScheduleCalculatorTests.cs`, `ScheduleTriggerFactoryTests.cs`, `ScheduleMonitorTests.cs` |
 
 ## Domain Model (from source)
 
@@ -244,6 +244,32 @@ Source: `bb.domain/CrashReport.cs`
 
 Mongo collection: `crashreporttable` (via `CrashReportTable`). Agents write on job failure; API accepts `POST /crash-reports`.
 
+### ScheduleTrigger
+
+Sources: `bb.domain/ScheduleTrigger.cs`, `ScheduleRecurrence.cs`, `ScheduleDays.cs`
+
+User-defined schedule that creates and enqueues a job when its next run time is reached. The API hosts `ScheduleMonitorService` (poll every 15s) which reads due rows from Mongo and calls `JobFactory.Create`.
+
+| Field | Type | Notes |
+|-|-|-|
+| `Id` | `Guid` | |
+| `Name` | `string` | Required display name. |
+| `TaskId` | `Guid` | Task blueprint used when the schedule fires. |
+| `UserId` | `Guid` | User attributed on created jobs. |
+| `JobName` | `string` | Optional job name; empty uses the task title. |
+| `Recurrence` | `ScheduleRecurrence` | `Once` / `Daily` / `Weekly`. |
+| `ScheduledAt` | `DateTime` | Once: UTC fire time. Daily/Weekly: reference UTC whose time-of-day is reused. |
+| `DaysOfWeek` | `ScheduleDays` | Flags bitmask for Weekly (`Sunday=1` … `Saturday=64`). |
+| `IsEnabled` | `bool` | Disabled schedules are ignored by the monitor. |
+| `NextRunAt` | `DateTime?` | Next UTC fire time; null when disabled or exhausted. |
+| `LastRunAt` | `DateTime?` | |
+| `LastJobId` | `Guid?` | Most recent job created by this trigger. |
+| `CreatedAt` | `DateTime` | |
+
+Mongo collection: `scheduletriggertable` (via `ScheduleTriggerTable`). `GetDue(utcNow)` returns enabled rows with `NextRunAt <= utcNow`.
+
+After a successful fire: Once schedules clear `NextRunAt` and set `IsEnabled=false`; Daily/Weekly advance `NextRunAt` via `ScheduleCalculator`.
+
 ### Queue (management metadata)
 
 Source: `bb.domain/queue/Queue.cs`
@@ -337,6 +363,13 @@ Base app: Minimal APIs in `bb.api/Program.cs`. Dev OpenAPI + Swagger UI enabled 
 | `GET` | `/crash-reports/{crashReportId}` | Single crash report or 404 |
 | `POST` | `/crash-reports` | Ingest crash report |
 | `DELETE` | `/crash-reports/{crashReportId}` | Delete crash report or 404 |
+| `GET` | `/schedules` | All schedule triggers |
+| `GET` | `/schedules/{scheduleId}` | Single schedule or 404 |
+| `POST` | `/schedules` | Create schedule (validates task/user; computes `NextRunAt`) |
+| `PUT` | `/schedules/{scheduleId}` | Replace schedule or 404 |
+| `DELETE` | `/schedules/{scheduleId}` | Delete schedule or 404 |
+
+`ScheduleMonitorService` is registered as a hosted background service in `bb.api`. It polls `ScheduleTriggerTable.GetDue` every 15 seconds and enqueues jobs through `JobFactory` when `NextRunAt` is reached.
 
 RabbitMQ host/credentials come from `RABBITMQ_HOST` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD`.
 
@@ -359,14 +392,15 @@ Connection string: `ConnectionString` or `MONGODB_CONNECTION_STRING`, default `m
 | `licensetable` | `LicenseTable` | `Create`, `GetAll`, `GetById`, `GetByKey`, `Update`, `Delete` | — |
 | `reporttable` | `ReportTable` | `Create`, `GetAll`, `GetById`, `GetByJobId`, `Update`, `Delete` | — |
 | `crashreporttable` | `CrashReportTable` | `Create`, `GetAll`, `GetById`, `GetByJobId`, `Update`, `Delete` | — |
+| `scheduletriggertable` | `ScheduleTriggerTable` | `Create`, `GetAll`, `GetById`, `GetDue`, `Update`, `Delete` | — |
 
-Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` values, 1 smoke task (`5fceeff4-a1c1-4b8c-810f-2affc95bfc22`), 1 task step with command `echo "blackbox-poc:$GREETING"`, 1 package + 1 license, empty job/result/error/report/crash collections.
+Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` values, 1 smoke task (`5fceeff4-a1c1-4b8c-810f-2affc95bfc22`), 1 task step with command `echo "blackbox-poc:$GREETING"`, 1 package + 1 license, empty job/result/error/report/crash/schedule collections.
 
 `IMongoDbBase<T>.GetAll()` returns `IReadOnlyList<T>` and matches the table implementations.
 
 ## Web UI
 
-`bb.web` is a Fluent UI Blazor Server admin app. Theme switcher remains. Nav: Home, Tasks, Jobs, Packages, Licenses, Reports, Crash reports, Users.
+`bb.web` is a Fluent UI Blazor Server admin app. Theme switcher remains. Nav: Home, Tasks, Jobs, Schedule, Packages, Licenses, Reports, Crash reports, Users.
 
 | Route | Page | Behavior |
 |-|-|-|
@@ -376,6 +410,7 @@ Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` val
 | `/jobs` | Job list | List jobs by created time |
 | `/jobs/new` | Create job | Pick task + active user, override step env, enqueue |
 | `/jobs/{jobId}` | Job detail | Status, steps, result stdout/stderr, error; auto-refresh while queued/running |
+| `/schedules` | Schedule | Month calendar with scheduled days highlighted; right-hand timeline of that day's jobs in time order; create Once/Daily/Weekly triggers |
 | `/packages` | Packages | List/create/activate/delete packages |
 | `/licenses` | Licenses | List/create/activate/delete licenses |
 | `/reports` | Reports | Generate from job; list/download/delete |
@@ -392,19 +427,21 @@ HTTP access goes through `bb.web.Services.BlackBoxApiClient` (`AddHttpClient`). 
 - Prefer constructor DI already used by factories/tables.
 - Add or extend tests in `bb.test` for every new feature (MSTest + Moq patterns already present).
 - Internals are visible to `bb.test` from `bb.db`, `bb.queue`, and `bb.agent`.
-- Extend packages/licenses/reports/crash-report schemas in `bb.domain` first, then tables/API/UI.
+- Extend packages/licenses/reports/crash-report/schedule schemas in `bb.domain` first, then tables/API/UI.
 - When changing queue payloads, update codec tests and keep compress-then-encrypt order.
-- Local infra: `docker compose -f docker-compose.dev.yml up -d` then run API/agent/web from the host debugger. For host agent → Kali use `KALI_HOST=localhost` and `KALI_PORT=2222`.
+- Local infra uses **Podman** (not Docker Desktop): `podman compose -f docker-compose.dev.yml up -d` then run API/agent/web from the host debugger. For host agent → Kali use `KALI_HOST=localhost` and `KALI_PORT=2222`.
 - After finishing a backlog item, check it off in this file in the same change and document any new field, route, collection, or queue.
 
 ## Local run (quick)
 
+The development environment runs containers with **Podman**. Compose file names remain `docker-compose*.yml`; invoke them with `podman compose`.
+
 ```bash
 # Dependencies only (recommended while coding)
-docker compose -f docker-compose.dev.yml up -d
+podman compose -f docker-compose.dev.yml up -d
 
 # Full containerized stack
-docker compose up -d --build
+podman compose up -d --build
 
 # Tests
 dotnet test bb.test/bb.test.csproj
@@ -421,7 +458,7 @@ dotnet test bb.test/bb.test.csproj
 
 ## Suggested next vertical slice
 
-P0–P3 product models are in place (packages/licenses/reports/crash reports). Next useful slice is auth, then scheduling and target inventory.
+P0–P3 product models are in place (packages/licenses/reports/crash reports/scheduling). Next useful slice is MCP tooling (P4), then hardening/auth (P5) and target inventory.
 
 ## Todo — elements to create
 
@@ -466,10 +503,22 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 - [x] Licenses model + API + UI.
 - [x] Reports generation/storage/download.
 - [x] Crash report intake from agents (`error` queue → API/DB → UI). — agent writes `CrashReport` on job failure; API ingest + UI list.
-- [ ] Scheduling / daily automated runs (overview goal).
+- [x] Scheduling / daily automated runs (overview goal). — `ScheduleTrigger` + CRUD + API monitor enqueues due jobs; Schedule page calendar + timed list.
 - [ ] Target inventory (identified / self-identified hosts).
 
-### P4 — Hardening and cleanup
+### P4 — MCP tooling for the development environment
+
+Configure open-source MCP servers in `~/.grok/config.toml` (or project `.grok/config.toml`) so agents can verify UI, inspect data, and work GitHub without ad-hoc glue. Prefer official/first-party servers, read-only modes, and scoped tokens. Local containers run under **Podman**.
+
+- [ ] Playwright MCP (`@playwright/mcp`) for browser verification of `bb.web` (Schedule calendar, CRUD pages, regressions).
+- [ ] GitHub MCP (`github/github-mcp-server`) for PRs, issues, and Actions on this repo.
+- [ ] MongoDB MCP (`mongodb-mcp-server`) in `--readOnly` against local `bbdb` (`mongodb://localhost:27017/bbdb`) for collection/schedule/job inspection.
+- [ ] Optional: filesystem MCP with allowlisted paths only (logs, compose volumes, `/tmp` scratch) when workspace tools are not enough.
+- [ ] Optional: Context7 / docs-fetch MCP for current Fluent UI, MongoDB driver, and ASP.NET Minimal API docs.
+- [ ] Document enabled MCP servers and required env/tokens in this file once configured.
+- [ ] Verify Schedule and other admin pages end-to-end via Playwright MCP after each UI change.
+
+### P5 — Hardening and cleanup
 
 - [x] Decide fate of empty `bb.engine/` (delete or rebuild). — deleted; no longer referenced.
 - [ ] Align `.continue/rules/readme.md` with real paths (`bb.db`, not `bb.api.db`).

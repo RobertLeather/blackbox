@@ -1,0 +1,423 @@
+@page "/schedules"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
+
+<PageTitle>Schedule</PageTitle>
+
+<div class="page-header">
+    <h1>Schedule</h1>
+    <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="ToggleCreateForm">@(_showCreate ? "Cancel" : "New schedule")</FluentButton>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+@if (!string.IsNullOrWhiteSpace(_status))
+{
+    <div class="alert alert-success">@_status</div>
+}
+
+@if (_showCreate)
+{
+    <FluentCard Class="editor-card">
+        <h3>New schedule</h3>
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="8" Style="max-width: 40rem;">
+            <FluentTextField @bind-Value="_newSchedule.Name" Label="Name" Style="width:100%;" />
+            <FluentTextField @bind-Value="_newSchedule.JobName" Label="Job name (optional)" Style="width:100%;" />
+
+            <label>
+                Task
+                <select class="form-select" @bind="_newSchedule.TaskId">
+                    <option value="@Guid.Empty">Select a task…</option>
+                    @foreach (var task in _tasks)
+                    {
+                        <option value="@task.TaskId">@task.Title</option>
+                    }
+                </select>
+            </label>
+
+            <label>
+                User
+                <select class="form-select" @bind="_newSchedule.UserId">
+                    <option value="@Guid.Empty">Select a user…</option>
+                    @foreach (var user in _users.Where(u => u.IsActive))
+                    {
+                        <option value="@user.Id">@user.FirstName @user.LastName (@user.Email)</option>
+                    }
+                </select>
+            </label>
+
+            <label>
+                Recurrence
+                <select class="form-select" @bind="_newRecurrence">
+                    <option value="@ScheduleRecurrence.Once">Once (specific date/time)</option>
+                    <option value="@ScheduleRecurrence.Daily">Daily</option>
+                    <option value="@ScheduleRecurrence.Weekly">Weekly (specific days)</option>
+                </select>
+            </label>
+
+            <FluentTextField @bind-Value="_scheduledLocal" Label="Date and time (local)" Style="width:100%;" Placeholder="yyyy-MM-ddTHH:mm" />
+
+            @if (_newRecurrence == ScheduleRecurrence.Weekly)
+            {
+                <div>
+                    <strong>Days of week</strong>
+                    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8" Wrap="true" Style="margin-top:0.5rem;">
+                        @foreach (var day in WeekdayOptions)
+                        {
+                            <FluentCheckbox Value="@_selectedDays.HasFlag(day.Flag)"
+                                            ValueChanged="@(value => ToggleDay(day.Flag, value))"
+                                            Label="@day.Label" />
+                        }
+                    </FluentStack>
+                </div>
+            }
+
+            <FluentCheckbox @bind-Value="_newSchedule.IsEnabled" Label="Enabled" />
+            <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="CreateAsync">Create schedule</FluentButton>
+        </FluentStack>
+    </FluentCard>
+}
+
+@if (_loading)
+{
+    <p>Loading schedules…</p>
+}
+else
+{
+    <div class="schedule-layout">
+        <FluentCard Class="schedule-calendar-card">
+            <div class="calendar-header">
+                <FluentButton Appearance="Appearance.Stealth" OnClick="PreviousMonth">‹</FluentButton>
+                <h2>@_monthCursor.ToString("MMMM yyyy")</h2>
+                <FluentButton Appearance="Appearance.Stealth" OnClick="NextMonth">›</FluentButton>
+            </div>
+            <div class="calendar-weekdays">
+                <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+            </div>
+            <div class="calendar-grid">
+                @foreach (var cell in BuildCalendarCells())
+                {
+                    var css = "calendar-day";
+                    if (!cell.InMonth)
+                    {
+                        css += " calendar-day-outside";
+                    }
+                    if (cell.HasSchedule)
+                    {
+                        css += " calendar-day-has-schedule";
+                    }
+                    if (cell.Date == _selectedDate)
+                    {
+                        css += " calendar-day-selected";
+                    }
+                    if (cell.Date == DateTime.Today)
+                    {
+                        css += " calendar-day-today";
+                    }
+
+                    <button type="button" class="@css" @onclick="() => SelectDate(cell.Date)" disabled="@(!cell.InMonth)">
+                        <span class="calendar-day-number">@cell.Date.Day</span>
+                        @if (cell.Count > 0)
+                        {
+                            <span class="calendar-day-count">@cell.Count</span>
+                        }
+                    </button>
+                }
+            </div>
+        </FluentCard>
+
+        <FluentCard Class="schedule-list-card">
+            <h2>@_selectedDate.ToString("dddd, MMM d")</h2>
+            <p class="schedule-list-subtitle">Scheduled jobs in time order</p>
+
+            @if (SelectedDayItems.Count == 0)
+            {
+                <p>No schedules on this day.</p>
+            }
+            else
+            {
+                <ul class="schedule-timeline">
+                    @foreach (var item in SelectedDayItems)
+                    {
+                        <li class="schedule-timeline-item">
+                            <div class="schedule-time">@item.LocalTime.ToString(@"hh\:mm")</div>
+                            <div class="schedule-details">
+                                <strong>@item.Trigger.Name</strong>
+                                <div class="schedule-meta">
+                                    @item.Trigger.Recurrence
+                                    · task @ShortId(item.Trigger.TaskId)
+                                    @if (!string.IsNullOrWhiteSpace(item.Trigger.JobName))
+                                    {
+                                        <text> · @item.Trigger.JobName</text>
+                                    }
+                                    · @(item.Trigger.IsEnabled ? "enabled" : "disabled")
+                                </div>
+                                @if (item.Trigger.NextRunAt is DateTime next)
+                                {
+                                    <div class="schedule-meta">Next run (local): @next.ToLocalTime().ToString("g")</div>
+                                }
+                                <div class="schedule-actions">
+                                    <FluentSwitch Value="@item.Trigger.IsEnabled"
+                                                  ValueChanged="@(value => ToggleEnabledAsync(item.Trigger, value))"
+                                                  Disabled="@_busy" />
+                                    <FluentButton Appearance="Appearance.Outline" Disabled="@_busy" OnClick="@(() => DeleteAsync(item.Trigger))">Delete</FluentButton>
+                                </div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </FluentCard>
+    </div>
+}
+
+@code {
+    private static readonly (string Label, ScheduleDays Flag)[] WeekdayOptions =
+    [
+        ("Sun", ScheduleDays.Sunday),
+        ("Mon", ScheduleDays.Monday),
+        ("Tue", ScheduleDays.Tuesday),
+        ("Wed", ScheduleDays.Wednesday),
+        ("Thu", ScheduleDays.Thursday),
+        ("Fri", ScheduleDays.Friday),
+        ("Sat", ScheduleDays.Saturday),
+    ];
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _showCreate;
+    private string? _error;
+    private string? _status;
+    private List<ScheduleTrigger> _schedules = [];
+    private List<TaskModel> _tasks = [];
+    private List<User> _users = [];
+    private DateTime _monthCursor = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime _selectedDate = DateTime.Today;
+    private ScheduleTrigger _newSchedule = CreateBlank();
+    private ScheduleRecurrence _newRecurrence = ScheduleRecurrence.Once;
+    private ScheduleDays _selectedDays = ScheduleDays.None;
+    private string _scheduledLocal = DateTime.Now.AddHours(1).ToString("yyyy-MM-ddTHH:mm");
+
+    private List<DayScheduleItem> SelectedDayItems =>
+        _schedules
+            .SelectMany(OccurOnSelectedDay)
+            .OrderBy(item => item.LocalTime)
+            .ThenBy(item => item.Trigger.Name)
+            .ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _schedules = (await Api.GetSchedulesAsync()).OrderBy(s => s.NextRunAt ?? DateTime.MaxValue).ToList();
+            _tasks = (await Api.GetTasksAsync()).OrderBy(t => t.Title).ToList();
+            _users = (await Api.GetUsersAsync()).OrderBy(u => u.Email).ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ToggleCreateForm()
+    {
+        _showCreate = !_showCreate;
+        _newSchedule = CreateBlank();
+        _newRecurrence = ScheduleRecurrence.Once;
+        _selectedDays = ScheduleDays.None;
+        _scheduledLocal = DateTime.Now.AddHours(1).ToString("yyyy-MM-ddTHH:mm");
+        _error = null;
+        _status = null;
+    }
+
+    private void ToggleDay(ScheduleDays flag, bool enabled)
+    {
+        if (enabled)
+        {
+            _selectedDays |= flag;
+        }
+        else
+        {
+            _selectedDays &= ~flag;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            if (!DateTime.TryParse(_scheduledLocal, out var local))
+            {
+                throw new InvalidOperationException("Enter a valid local date and time (yyyy-MM-ddTHH:mm).");
+            }
+
+            if (_newSchedule.TaskId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Select a task.");
+            }
+
+            if (_newSchedule.UserId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Select a user.");
+            }
+
+            _newSchedule.Recurrence = _newRecurrence;
+            _newSchedule.DaysOfWeek = _newRecurrence == ScheduleRecurrence.Weekly ? _selectedDays : ScheduleDays.None;
+            _newSchedule.ScheduledAt = DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime();
+
+            await Api.CreateScheduleAsync(_newSchedule);
+            _showCreate = false;
+            _newSchedule = CreateBlank();
+            _status = "Schedule created.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ToggleEnabledAsync(ScheduleTrigger trigger, bool isEnabled)
+    {
+        if (trigger.IsEnabled == isEnabled)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        var previous = trigger.IsEnabled;
+        trigger.IsEnabled = isEnabled;
+        try
+        {
+            await Api.UpdateScheduleAsync(trigger.Id, trigger);
+            _status = isEnabled ? $"Enabled {trigger.Name}." : $"Disabled {trigger.Name}.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            trigger.IsEnabled = previous;
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(ScheduleTrigger trigger)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.DeleteScheduleAsync(trigger.Id);
+            _status = $"Deleted {trigger.Name}.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void PreviousMonth() => _monthCursor = _monthCursor.AddMonths(-1);
+
+    private void NextMonth() => _monthCursor = _monthCursor.AddMonths(1);
+
+    private void SelectDate(DateTime date) => _selectedDate = date.Date;
+
+    private IEnumerable<CalendarCell> BuildCalendarCells()
+    {
+        var first = _monthCursor;
+        var start = first.AddDays(-(int)first.DayOfWeek);
+        for (var i = 0; i < 42; i++)
+        {
+            var date = start.AddDays(i);
+            var count = CountOccurrencesOn(date);
+            yield return new CalendarCell(date, date.Month == first.Month, count);
+        }
+    }
+
+    private int CountOccurrencesOn(DateTime localDate) =>
+        _schedules.Count(trigger => OccursOn(trigger, localDate));
+
+    private IEnumerable<DayScheduleItem> OccurOnSelectedDay(ScheduleTrigger trigger)
+    {
+        if (!OccursOn(trigger, _selectedDate))
+        {
+            yield break;
+        }
+
+        yield return new DayScheduleItem(trigger, LocalTimeOfDay(trigger));
+    }
+
+    private static bool OccursOn(ScheduleTrigger trigger, DateTime localDate)
+    {
+        var localScheduled = trigger.ScheduledAt.ToLocalTime();
+        return trigger.Recurrence switch
+        {
+            ScheduleRecurrence.Once => localScheduled.Date == localDate.Date,
+            ScheduleRecurrence.Daily => true,
+            ScheduleRecurrence.Weekly => IsDaySelected(trigger.DaysOfWeek, localDate.DayOfWeek),
+            _ => false,
+        };
+    }
+
+    private static TimeSpan LocalTimeOfDay(ScheduleTrigger trigger) =>
+        trigger.ScheduledAt.ToLocalTime().TimeOfDay;
+
+    private static bool IsDaySelected(ScheduleDays days, DayOfWeek dayOfWeek) => dayOfWeek switch
+    {
+        DayOfWeek.Sunday => days.HasFlag(ScheduleDays.Sunday),
+        DayOfWeek.Monday => days.HasFlag(ScheduleDays.Monday),
+        DayOfWeek.Tuesday => days.HasFlag(ScheduleDays.Tuesday),
+        DayOfWeek.Wednesday => days.HasFlag(ScheduleDays.Wednesday),
+        DayOfWeek.Thursday => days.HasFlag(ScheduleDays.Thursday),
+        DayOfWeek.Friday => days.HasFlag(ScheduleDays.Friday),
+        DayOfWeek.Saturday => days.HasFlag(ScheduleDays.Saturday),
+        _ => false,
+    };
+
+    private static string ShortId(Guid id) => id.ToString("N")[..8];
+
+    private static ScheduleTrigger CreateBlank() => new()
+    {
+        Id = Guid.Empty,
+        Name = "",
+        TaskId = Guid.Empty,
+        UserId = Guid.Empty,
+        JobName = "",
+        Recurrence = ScheduleRecurrence.Once,
+        ScheduledAt = DateTime.UtcNow.AddHours(1),
+        IsEnabled = true,
+    };
+
+    private sealed record CalendarCell(DateTime Date, bool InMonth, int Count)
+    {
+        public bool HasSchedule => Count > 0;
+    }
+
+    private sealed record DayScheduleItem(ScheduleTrigger Trigger, TimeSpan LocalTime);
+}

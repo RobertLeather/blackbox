@@ -17,6 +17,7 @@
     <ProjectReference Include="..\bb.db\bb.db.csproj" />
     <ProjectReference Include="..\bb.queue\bb.queue.csproj" />
     <ProjectReference Include="..\bb.agent\bb.agent.csproj" />
+    <ProjectReference Include="..\bb.api\bb.api.csproj" />
   </ItemGroup>
 
   <ItemGroup>

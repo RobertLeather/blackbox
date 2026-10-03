@@ -12,8 +12,12 @@
     <ProjectReference Include="../bb.domain/bb.domain.csproj" />
     <ProjectReference Include="../bb.db/bb.db.csproj" />
     <ProjectReference Include="../bb.queue/bb.queue.csproj" />
+  </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="bb.test" />
   </ItemGroup>
 
 </Project>
+
 

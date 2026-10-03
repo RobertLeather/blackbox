@@ -32,6 +32,7 @@ public class MongoService
         RegisterIdElementMap<bb.domain.License>(license => license.Id);
         RegisterIdElementMap<bb.domain.Report>(report => report.Id);
         RegisterIdElementMap<bb.domain.CrashReport>(crashReport => crashReport.Id);
+        RegisterIdElementMap<bb.domain.ScheduleTrigger>(trigger => trigger.Id);
     }
 
     private static void RegisterIdElementMap<T>(System.Linq.Expressions.Expression<Func<T, object>> idMember)

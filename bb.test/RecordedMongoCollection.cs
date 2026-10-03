@@ -40,6 +40,8 @@ internal sealed class RecordedMongoCollection<T>
 
     public IMongoCollection<T> Object => _collection.Object;
 
+    public Mock<IMongoCollection<T>> Mock => _collection;
+
     public FilterDefinition<T>? Filter { get; private set; }
 
     public FindOptions<T, T>? Options { get; private set; }

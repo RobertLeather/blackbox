@@ -19,6 +19,7 @@ builder.Services.AddSingleton<PackageTable>();
 builder.Services.AddSingleton<LicenseTable>();
 builder.Services.AddSingleton<ReportTable>();
 builder.Services.AddSingleton<CrashReportTable>();
+builder.Services.AddSingleton<ScheduleTriggerTable>();
 builder.Services.AddSingleton<bb.api.TaskFactory>();
 builder.Services.AddSingleton<UserFactory>();
 builder.Services.AddSingleton<TaskStepFactory>();
@@ -27,6 +28,7 @@ builder.Services.AddSingleton<PackageFactory>();
 builder.Services.AddSingleton<LicenseFactory>();
 builder.Services.AddSingleton<ReportFactory>();
 builder.Services.AddSingleton<CrashReportFactory>();
+builder.Services.AddSingleton<ScheduleTriggerFactory>();
 builder.Services.AddSingleton(_ => new JobMessageCodec());
 builder.Services.AddSingleton(sp =>
 {
@@ -38,6 +40,7 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddSingleton<JobManagement>();
 builder.Services.AddSingleton<ResultManagement>();
 builder.Services.AddSingleton<ErrorManagement>();
+builder.Services.AddHostedService<ScheduleMonitorService>();
 
 var app = builder.Build();
 
@@ -385,6 +388,50 @@ app.MapDelete("/crash-reports/{crashReportId:guid}", (Guid crashReportId, CrashR
     return factory.Delete(crashReportId) ? Results.NoContent() : Results.NotFound();
 })
 .WithName("DeleteCrashReport");
+
+app.MapGet("/schedules", (ScheduleTriggerFactory factory) => factory.GetAll())
+    .WithName("GetSchedules");
+
+app.MapGet("/schedules/{scheduleId:guid}", (Guid scheduleId, ScheduleTriggerFactory factory) =>
+{
+    var schedule = factory.GetById(scheduleId);
+    return schedule is null ? Results.NotFound() : Results.Ok(schedule);
+})
+.WithName("GetSchedule");
+
+app.MapPost("/schedules", (ScheduleTrigger schedule, ScheduleTriggerFactory factory) =>
+{
+    try
+    {
+        var created = factory.Create(schedule);
+        return Results.Created($"/schedules/{created.Id}", created);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("CreateSchedule");
+
+app.MapPut("/schedules/{scheduleId:guid}", (Guid scheduleId, ScheduleTrigger schedule, ScheduleTriggerFactory factory) =>
+{
+    try
+    {
+        var updated = factory.Update(scheduleId, schedule);
+        return updated is null ? Results.NotFound() : Results.Ok(updated);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("UpdateSchedule");
+
+app.MapDelete("/schedules/{scheduleId:guid}", (Guid scheduleId, ScheduleTriggerFactory factory) =>
+{
+    return factory.Delete(scheduleId) ? Results.NoContent() : Results.NotFound();
+})
+.WithName("DeleteSchedule");
 
 app.Run();
 

@@ -149,3 +149,46 @@ Content-Type: application/json
 }
 
 ###
+
+GET {{bb.api_HostAddress}}/schedules
+Accept: application/json
+
+###
+
+POST {{bb.api_HostAddress}}/schedules
+Content-Type: application/json
+
+{
+  "id": "00000000-0000-0000-0000-000000000000",
+  "name": "Nightly smoke",
+  "taskId": "5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22",
+  "userId": "A1111111-1111-1111-1111-111111111111",
+  "jobName": "nightly-smoke",
+  "recurrence": "Daily",
+  "scheduledAt": "2026-04-02T02:00:00Z",
+  "daysOfWeek": "None",
+  "isEnabled": true
+}
+
+###
+
+PUT {{bb.api_HostAddress}}/schedules/D1111111-1111-1111-1111-111111111111
+Content-Type: application/json
+
+{
+  "id": "D1111111-1111-1111-1111-111111111111",
+  "name": "Nightly smoke",
+  "taskId": "5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22",
+  "userId": "A1111111-1111-1111-1111-111111111111",
+  "jobName": "nightly-smoke",
+  "recurrence": "Weekly",
+  "scheduledAt": "2026-04-02T02:00:00Z",
+  "daysOfWeek": "Monday, Wednesday, Friday",
+  "isEnabled": true
+}
+
+###
+
+DELETE {{bb.api_HostAddress}}/schedules/D1111111-1111-1111-1111-111111111111
+
+###
