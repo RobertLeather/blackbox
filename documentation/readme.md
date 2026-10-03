@@ -49,8 +49,8 @@ bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 | Project | Path | Role | Status |
 |-|-|-|-|
 | `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Scaffold only (template Home/Counter/Weather). No API client or domain pages yet. |
-| `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports. | Jobs + tasks: `GET /version`, `GET /tasks`, `GET /tasks/{taskId}`, `GET /jobs`, `GET /jobs/{id}`, `POST /jobs`. |
-| `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Task/TaskStep/User reads; Job/JobResult/JobError create/get; Task/User CRUD still partial. |
+| `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports. | Tasks, task-steps, users, jobs: full CRUD for tasks/task-steps/users; jobs `GET`/`POST` with detail. |
+| `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult; JobError create/get. |
 | `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`. |
 | `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Resolves TaskSteps, runs commands over SSH to Kali, persists + publishes results/errors. |
 | `bb.kali` | `bb.kali/` | Kali Linux image with Metasploit and SSH. | Wired into `docker-compose.yml` and `docker-compose.dev.yml` (SSH on port 22 / host `2222`). |
@@ -234,11 +234,23 @@ Base app: Minimal APIs in `bb.api/Program.cs`. Dev OpenAPI + Swagger UI enabled 
 | `GET` | `/version` | Returns `1.0.0` |
 | `GET` | `/tasks` | All tasks via `TaskFactory` → `TaskTable.GetAll()` |
 | `GET` | `/tasks/{taskId}` | Single task or 404 |
+| `POST` | `/tasks` | Create task (assigns `TaskId` when empty) |
+| `PUT` | `/tasks/{taskId}` | Replace task or 404 |
+| `DELETE` | `/tasks/{taskId}` | Delete task or 404 |
+| `GET` | `/task-steps` | All task steps via `TaskStepFactory` |
+| `GET` | `/task-steps/{taskStepId}` | Single task step or 404 |
+| `POST` | `/task-steps` | Create step (parent task must exist; assigns `TaskStepId` when empty) |
+| `PUT` | `/task-steps/{taskStepId}` | Replace step or 404 |
+| `DELETE` | `/task-steps/{taskStepId}` | Delete step or 404 |
+| `GET` | `/users` | All users via `UserFactory` |
+| `GET` | `/users/{userId}` | Single user or 404 |
+| `POST` | `/users` | Create user (unique email; assigns `Id`/`CreatedAt` when empty) |
+| `PUT` | `/users/{userId}` | Replace user or 404 |
+| `DELETE` | `/users/{userId}` | Delete user or 404 |
 | `GET` | `/jobs` | All jobs via `JobFactory` → `JobTable.GetAll()` |
 | `GET` | `/jobs/{jobId}` | Job detail with latest `Result` and `Error`, or 404 |
 | `POST` | `/jobs` | Build job from task + optional step env overrides, persist, enqueue |
 
-Factories registered but not fully exposed: `UserFactory`, `TaskStepFactory`.  
 RabbitMQ host/credentials come from `RABBITMQ_HOST` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD`.
 
 HTTP scratch file: `bb.api/bb.api.http` (host default `http://localhost:5037`).
@@ -250,19 +262,16 @@ Connection string: `ConnectionString` or `MONGODB_CONNECTION_STRING`, default `m
 
 | Collection | Table class | Implemented | Missing |
 |-|-|-|-|
-| `usertable` | `UserTable` | `GetAll`, `GetByEmail` | `Create`, `Update`, `Delete`, `GetById` |
-| `tasktable` | `TaskTable` | `GetAll`, `GetById` | `Create`, `Update`, `Delete` |
-| `tasksteptable` | `TaskStepTable` | `GetAll`, `GetById` | `Create`, `Update`, `Delete` |
+| `usertable` | `UserTable` | `Create`, `GetAll`, `GetById`, `GetByEmail`, `Update`, `Delete` | — |
+| `tasktable` | `TaskTable` | `Create`, `GetAll`, `GetById`, `Update`, `Delete` | — |
+| `tasksteptable` | `TaskStepTable` | `Create`, `GetAll`, `GetById`, `Update`, `Delete` | — |
 | `jobtable` | `JobTable` | `Create`, `GetAll`, `GetById`, `Update`, `UpdateStatus`, `Delete` | — |
 | `jobresulttable` | `JobResultTable` | `Create`, `GetAll`, `GetById`, `GetByJobId`, `Update`, `Delete` | — |
 | `joberrortable` | `JobErrorTable` | `Create`, `GetAll`, `GetById`, `GetByJobId` | — |
 
 Seed data (`bb.db.server/init-mongo.js`): 3 sample users with `id` values, 1 smoke task (`5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22`), 1 task step with command `echo "blackbox-poc:$GREETING"`, empty job/result/error collections.
 
-Known interface debt:
-
-- `IMongoDbBase<T>.GetAll()` returns `T`, while tables expose `IReadOnlyList<T>` and explicitly throw on the interface mapping.
-- `IMongoDbFactory` lives in leftover namespace `davek.dev.todo` and is unused.
+`IMongoDbBase<T>.GetAll()` returns `IReadOnlyList<T>` and matches the table implementations.
 
 ## Web UI
 
@@ -304,7 +313,7 @@ dotnet test bb.test/bb.test.csproj
 
 ## Suggested next vertical slice
 
-P0 job pipeline is in place. Next useful slice is admin UI + remaining CRUD (P1/P2), then auth and scheduling.
+P0 job pipeline and P1 CRUD/API surface are in place. Next useful slice is the admin UI (P2), then auth and scheduling.
 
 ## Todo — elements to create
 
@@ -324,13 +333,13 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 
 ### P1 — Complete CRUD and API surface
 
-- [ ] Implement `Create` / `Update` / `Delete` on `TaskTable`, `TaskStepTable`, `UserTable`.
-- [ ] Implement `UserTable.GetById`.
-- [ ] Fix `IMongoDbBase<T>` so `GetAll` returns `IReadOnlyList<T>` (or drop the broken explicit implementations).
-- [ ] Remove or replace unused `IMongoDbFactory` (`davek.dev.todo` namespace).
+- [x] Implement `Create` / `Update` / `Delete` on `TaskTable`, `TaskStepTable`, `UserTable`.
+- [x] Implement `UserTable.GetById`.
+- [x] Fix `IMongoDbBase<T>` so `GetAll` returns `IReadOnlyList<T>` (or drop the broken explicit implementations).
+- [x] Remove or replace unused `IMongoDbFactory` (`davek.dev.todo` namespace).
 - [x] Make `MongoService` read `ConnectionString` / database name from configuration or env (compose already passes `ConnectionString`).
 - [x] Make `bb.api` RabbitMQ host/credentials configurable.
-- [ ] Expose TaskStep and User endpoints (`GET/POST/PUT/DELETE`) via existing factories.
+- [x] Expose TaskStep and User endpoints (`GET/POST/PUT/DELETE`) via existing factories.
 - [x] Seed Guids for users in `init-mongo.js` to match `User.Id`.
 - [x] Put `EnvironmentVariable` and `Queue` into `namespace bb.domain`.
 

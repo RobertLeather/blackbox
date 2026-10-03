@@ -60,6 +60,128 @@ app.MapGet("/tasks/{taskId:guid}", (Guid taskId, bb.api.TaskFactory factory) =>
 })
 .WithName("GetTask");
 
+app.MapPost("/tasks", (bb.domain.Task task, bb.api.TaskFactory factory) =>
+{
+    try
+    {
+        var created = factory.Create(task);
+        return Results.Created($"/tasks/{created.TaskId}", created);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("CreateTask");
+
+app.MapPut("/tasks/{taskId:guid}", (Guid taskId, bb.domain.Task task, bb.api.TaskFactory factory) =>
+{
+    try
+    {
+        var updated = factory.Update(taskId, task);
+        return updated is null ? Results.NotFound() : Results.Ok(updated);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("UpdateTask");
+
+app.MapDelete("/tasks/{taskId:guid}", (Guid taskId, bb.api.TaskFactory factory) =>
+{
+    return factory.Delete(taskId) ? Results.NoContent() : Results.NotFound();
+})
+.WithName("DeleteTask");
+
+app.MapGet("/task-steps", (TaskStepFactory factory) => factory.GetAll())
+    .WithName("GetTaskSteps");
+
+app.MapGet("/task-steps/{taskStepId:guid}", (Guid taskStepId, TaskStepFactory factory) =>
+{
+    var step = factory.GetById(taskStepId);
+    return step is null ? Results.NotFound() : Results.Ok(step);
+})
+.WithName("GetTaskStep");
+
+app.MapPost("/task-steps", (bb.domain.TaskStep taskStep, TaskStepFactory factory) =>
+{
+    try
+    {
+        var created = factory.Create(taskStep);
+        return Results.Created($"/task-steps/{created.TaskStepId}", created);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("CreateTaskStep");
+
+app.MapPut("/task-steps/{taskStepId:guid}", (Guid taskStepId, bb.domain.TaskStep taskStep, TaskStepFactory factory) =>
+{
+    try
+    {
+        var updated = factory.Update(taskStepId, taskStep);
+        return updated is null ? Results.NotFound() : Results.Ok(updated);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("UpdateTaskStep");
+
+app.MapDelete("/task-steps/{taskStepId:guid}", (Guid taskStepId, TaskStepFactory factory) =>
+{
+    return factory.Delete(taskStepId) ? Results.NoContent() : Results.NotFound();
+})
+.WithName("DeleteTaskStep");
+
+app.MapGet("/users", (UserFactory factory) => factory.GetAll())
+    .WithName("GetUsers");
+
+app.MapGet("/users/{userId:guid}", (Guid userId, UserFactory factory) =>
+{
+    var user = factory.GetById(userId);
+    return user is null ? Results.NotFound() : Results.Ok(user);
+})
+.WithName("GetUser");
+
+app.MapPost("/users", (bb.domain.User user, UserFactory factory) =>
+{
+    try
+    {
+        var created = factory.Create(user);
+        return Results.Created($"/users/{created.Id}", created);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("CreateUser");
+
+app.MapPut("/users/{userId:guid}", (Guid userId, bb.domain.User user, UserFactory factory) =>
+{
+    try
+    {
+        var updated = factory.Update(userId, user);
+        return updated is null ? Results.NotFound() : Results.Ok(updated);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("UpdateUser");
+
+app.MapDelete("/users/{userId:guid}", (Guid userId, UserFactory factory) =>
+{
+    return factory.Delete(userId) ? Results.NoContent() : Results.NotFound();
+})
+.WithName("DeleteUser");
+
 app.MapGet("/jobs", (JobFactory factory) => factory.GetAll())
     .WithName("GetJobs");
 

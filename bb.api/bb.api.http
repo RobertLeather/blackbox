@@ -10,6 +10,122 @@ Accept: application/json
 
 ###
 
+POST {{bb.api_HostAddress}}/tasks
+Content-Type: application/json
+
+{
+  "taskId": "00000000-0000-0000-0000-000000000000",
+  "title": "New task",
+  "description": "Created via API",
+  "steps": []
+}
+
+###
+
+PUT {{bb.api_HostAddress}}/tasks/5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22
+Content-Type: application/json
+
+{
+  "taskId": "5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22",
+  "title": "Updated smoke task",
+  "description": "Updated via API",
+  "steps": []
+}
+
+###
+
+DELETE {{bb.api_HostAddress}}/tasks/5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22
+
+###
+
+GET {{bb.api_HostAddress}}/task-steps
+Accept: application/json
+
+###
+
+GET {{bb.api_HostAddress}}/task-steps/2D87D33F-A7E6-4FB0-ABA0-61396C723284
+Accept: application/json
+
+###
+
+POST {{bb.api_HostAddress}}/task-steps
+Content-Type: application/json
+
+{
+  "taskStepId": "00000000-0000-0000-0000-000000000000",
+  "taskId": "5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22",
+  "stepNumber": 2,
+  "title": "Second step",
+  "description": "",
+  "command": "echo \"$GREETING\"",
+  "environmentVariables": [
+    { "name": "GREETING", "value": "hello" }
+  ]
+}
+
+###
+
+PUT {{bb.api_HostAddress}}/task-steps/2D87D33F-A7E6-4FB0-ABA0-61396C723284
+Content-Type: application/json
+
+{
+  "taskStepId": "2D87D33F-A7E6-4FB0-ABA0-61396C723284",
+  "taskId": "5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22",
+  "stepNumber": 1,
+  "title": "Updated smoke step",
+  "description": "",
+  "command": "echo \"blackbox-poc:$GREETING\"",
+  "environmentVariables": [
+    { "name": "GREETING", "value": "world" }
+  ]
+}
+
+###
+
+DELETE {{bb.api_HostAddress}}/task-steps/2D87D33F-A7E6-4FB0-ABA0-61396C723284
+
+###
+
+GET {{bb.api_HostAddress}}/users
+Accept: application/json
+
+###
+
+GET {{bb.api_HostAddress}}/users/A1111111-1111-1111-1111-111111111111
+Accept: application/json
+
+###
+
+POST {{bb.api_HostAddress}}/users
+Content-Type: application/json
+
+{
+  "id": "00000000-0000-0000-0000-000000000000",
+  "firstName": "Casey",
+  "lastName": "Operator",
+  "email": "casey@example.com",
+  "isActive": true
+}
+
+###
+
+PUT {{bb.api_HostAddress}}/users/A1111111-1111-1111-1111-111111111111
+Content-Type: application/json
+
+{
+  "id": "A1111111-1111-1111-1111-111111111111",
+  "firstName": "Alice",
+  "lastName": "Admin",
+  "email": "alice@example.com",
+  "isActive": true
+}
+
+###
+
+DELETE {{bb.api_HostAddress}}/users/A1111111-1111-1111-1111-111111111111
+
+###
+
 GET {{bb.api_HostAddress}}/jobs
 Accept: application/json
 

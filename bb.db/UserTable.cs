@@ -20,12 +20,23 @@ public class UserTable : IMongoDbBase<bb.domain.User>
 
     public void Create(User item)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.Id == Guid.Empty)
+        {
+            item.Id = Guid.NewGuid();
+        }
+
+        if (item.CreatedAt == default)
+        {
+            item.CreatedAt = DateTime.UtcNow;
+        }
+
+        _users.InsertOne(item);
     }
 
     public void Delete(Guid id)
     {
-        throw new NotImplementedException();
+        _users.DeleteOne(user => user.Id == id);
     }
 
     public IReadOnlyList<bb.domain.User> GetAll()
@@ -40,16 +51,13 @@ public class UserTable : IMongoDbBase<bb.domain.User>
 
     public User? GetById(Guid id)
     {
-        throw new NotImplementedException();
+        return _users.Find(user => user.Id == id).FirstOrDefault();
     }
 
     public void Update(Guid id, User item)
     {
-        throw new NotImplementedException();
-    }
-
-    User IMongoDbBase<User>.GetAll()
-    {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(item);
+        item.Id = id;
+        _users.ReplaceOne(user => user.Id == id, item);
     }
 }

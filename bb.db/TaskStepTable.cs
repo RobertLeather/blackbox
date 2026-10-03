@@ -4,6 +4,7 @@ using bb.domain;
 
 namespace bb.db;
 
+// Persists TaskStep blueprints in tasksteptable; IMongoDbBase ids map to TaskStepId.
 public class TaskStepTable : IMongoDbBase<bb.domain.TaskStep>
 {
     private readonly IMongoCollection<bb.domain.TaskStep> _taskSteps;
@@ -20,12 +21,18 @@ public class TaskStepTable : IMongoDbBase<bb.domain.TaskStep>
 
     public void Create(TaskStep item)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.TaskStepId == Guid.Empty)
+        {
+            item.TaskStepId = Guid.NewGuid();
+        }
+
+        _taskSteps.InsertOne(item);
     }
 
     public void Delete(Guid id)
     {
-        throw new NotImplementedException();
+        _taskSteps.DeleteOne(taskStep => taskStep.TaskStepId == id);
     }
 
     public IReadOnlyList<bb.domain.TaskStep> GetAll()
@@ -40,11 +47,8 @@ public class TaskStepTable : IMongoDbBase<bb.domain.TaskStep>
 
     public void Update(Guid id, TaskStep item)
     {
-        throw new NotImplementedException();
-    }
-
-    TaskStep IMongoDbBase<TaskStep>.GetAll()
-    {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(item);
+        item.TaskStepId = id;
+        _taskSteps.ReplaceOne(taskStep => taskStep.TaskStepId == id, item);
     }
 }

@@ -1,4 +1,5 @@
 using MongoDB.Driver;
+using Moq;
 
 namespace bb.test;
 
@@ -79,6 +80,87 @@ public sealed class TaskStepTableTests
         RecordedMongoCollection<bb.domain.TaskStep>.AssertPredicate(
             collection.Filter,
             new() { TaskStepId = taskStepId, TaskId = Guid.NewGuid(), StepNumber = 1, Title = "Match" },
+            new() { TaskStepId = Guid.NewGuid(), TaskId = Guid.NewGuid(), StepNumber = 1, Title = "Other" });
+    }
+
+    [TestMethod]
+    public void Create_inserts_task_step_and_assigns_id_when_empty()
+    {
+        var step = new bb.domain.TaskStep
+        {
+            TaskStepId = Guid.Empty,
+            TaskId = Guid.NewGuid(),
+            StepNumber = 1,
+            Title = "New Step",
+        };
+        bb.domain.TaskStep? inserted = null;
+        var collection = new Mock<IMongoCollection<bb.domain.TaskStep>>();
+        collection
+            .Setup(c => c.InsertOne(It.IsAny<bb.domain.TaskStep>(), It.IsAny<InsertOneOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<bb.domain.TaskStep, InsertOneOptions, CancellationToken>((item, _, _) => inserted = item);
+
+        var table = new bb.db.TaskStepTable(collection.Object);
+        table.Create(step);
+
+        Assert.IsNotNull(inserted);
+        Assert.AreNotEqual(Guid.Empty, inserted.TaskStepId);
+        Assert.AreEqual("New Step", inserted.Title);
+    }
+
+    [TestMethod]
+    public void Update_replaces_task_step_with_route_id()
+    {
+        var id = Guid.NewGuid();
+        var step = new bb.domain.TaskStep
+        {
+            TaskStepId = Guid.NewGuid(),
+            TaskId = Guid.NewGuid(),
+            StepNumber = 2,
+            Title = "Updated",
+        };
+        bb.domain.TaskStep? replaced = null;
+        FilterDefinition<bb.domain.TaskStep>? filter = null;
+
+        var collection = new Mock<IMongoCollection<bb.domain.TaskStep>>();
+        collection
+            .Setup(c => c.ReplaceOne(
+                It.IsAny<FilterDefinition<bb.domain.TaskStep>>(),
+                It.IsAny<bb.domain.TaskStep>(),
+                It.IsAny<ReplaceOptions>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<FilterDefinition<bb.domain.TaskStep>, bb.domain.TaskStep, ReplaceOptions, CancellationToken>((f, item, _, _) =>
+            {
+                filter = f;
+                replaced = item;
+            });
+
+        var table = new bb.db.TaskStepTable(collection.Object);
+        table.Update(id, step);
+
+        Assert.IsNotNull(replaced);
+        Assert.AreEqual(id, replaced.TaskStepId);
+        RecordedMongoCollection<bb.domain.TaskStep>.AssertPredicate(
+            filter,
+            new() { TaskStepId = id, TaskId = Guid.NewGuid(), StepNumber = 1, Title = "Match" },
+            new() { TaskStepId = Guid.NewGuid(), TaskId = Guid.NewGuid(), StepNumber = 1, Title = "Other" });
+    }
+
+    [TestMethod]
+    public void Delete_removes_task_step_by_id()
+    {
+        var id = Guid.NewGuid();
+        FilterDefinition<bb.domain.TaskStep>? filter = null;
+        var collection = new Mock<IMongoCollection<bb.domain.TaskStep>>();
+        collection
+            .Setup(c => c.DeleteOne(It.IsAny<FilterDefinition<bb.domain.TaskStep>>(), It.IsAny<CancellationToken>()))
+            .Callback<FilterDefinition<bb.domain.TaskStep>, CancellationToken>((f, _) => filter = f);
+
+        var table = new bb.db.TaskStepTable(collection.Object);
+        table.Delete(id);
+
+        RecordedMongoCollection<bb.domain.TaskStep>.AssertPredicate(
+            filter,
+            new() { TaskStepId = id, TaskId = Guid.NewGuid(), StepNumber = 1, Title = "Match" },
             new() { TaskStepId = Guid.NewGuid(), TaskId = Guid.NewGuid(), StepNumber = 1, Title = "Other" });
     }
 }

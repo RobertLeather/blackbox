@@ -53,9 +53,4 @@ public class JobResultTable : IMongoDbBase<JobResult>
         item.Id = id;
         _results.ReplaceOne(result => result.Id == id, item);
     }
-
-    JobResult IMongoDbBase<JobResult>.GetAll()
-    {
-        throw new NotImplementedException();
-    }
 }
