@@ -521,7 +521,6 @@ Configure open-source MCP servers in `~/.grok/config.toml` (or project `.grok/co
 ### P5 — Hardening and cleanup
 
 - [x] Decide fate of empty `bb.engine/` (delete or rebuild). — deleted; no longer referenced.
-- [ ] Align `.continue/rules/readme.md` with real paths (`bb.db`, not `bb.api.db`).
 - [ ] AuthN/AuthZ for `bb.api` and `bb.web`.
 - [ ] Replace Kali image default credentials / lock down SSH for non-dev use.
 - [x] Agent tests for `JobProcessor` once execution exists.
