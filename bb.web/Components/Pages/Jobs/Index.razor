@@ -1,0 +1,59 @@
+@page "/jobs"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Jobs</PageTitle>
+
+<div class="page-header">
+    <h1>Jobs</h1>
+    <FluentButton Appearance="Appearance.Accent" OnClick="@(() => Nav.NavigateTo("jobs/new"))">Create job</FluentButton>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else if (_loading)
+{
+    <p>Loading jobs…</p>
+}
+else if (_jobs.Count == 0)
+{
+    <p>No jobs yet. Create one from a task.</p>
+}
+else
+{
+    <FluentDataGrid Items="@_jobs.AsQueryable()" TGridItem="Job" GridTemplateColumns="2fr 1fr 1fr 1fr" Style="width:100%;">
+        <PropertyColumn Title="Name" Property="@(j => j!.Name)" Sortable="true" />
+        <PropertyColumn Title="Status" Property="@(j => j!.Status)" Sortable="true" />
+        <PropertyColumn Title="Created" Property="@(j => j!.CreatedAt)" Format="u" Sortable="true" />
+        <TemplateColumn Title="">
+            <FluentButton Appearance="Appearance.Lightweight" OnClick="@(() => Nav.NavigateTo($"jobs/{context.Id}"))">Open</FluentButton>
+        </TemplateColumn>
+    </FluentDataGrid>
+}
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private List<Job> _jobs = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _jobs = (await Api.GetJobsAsync())
+                .OrderByDescending(job => job.CreatedAt)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

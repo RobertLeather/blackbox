@@ -4,6 +4,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY ["bb.web/bb.web.csproj", "bb.web/"]
+COPY ["bb.domain/bb.domain.csproj", "bb.domain/"]
 RUN dotnet restore "bb.web/bb.web.csproj"
 
 COPY . .

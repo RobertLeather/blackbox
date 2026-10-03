@@ -1,0 +1,302 @@
+@page "/tasks/new"
+@page "/tasks/{TaskId:guid}"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>@(_isNew ? "New task" : "Edit task")</PageTitle>
+
+<div class="page-header">
+    <h1>@(_isNew ? "New task" : "Edit task")</h1>
+    <FluentButton Appearance="Appearance.Neutral" OnClick="@(() => Nav.NavigateTo("tasks"))">Back to tasks</FluentButton>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+@if (!string.IsNullOrWhiteSpace(_status))
+{
+    <div class="alert alert-success">@_status</div>
+}
+
+@if (_loading)
+{
+    <p>Loading…</p>
+}
+else if (_task is not null)
+{
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Style="max-width: 48rem;">
+        <FluentTextField @bind-Value="_task.Title" Label="Title" Required="true" Style="width:100%;" />
+        <FluentTextArea @bind-Value="_task.Description" Label="Description" Rows="3" Style="width:100%;" />
+        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8">
+            <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="SaveTaskAsync">Save task</FluentButton>
+            @if (!_isNew)
+            {
+                <FluentButton Appearance="Appearance.Neutral" Disabled="@_busy" OnClick="@(() => Nav.NavigateTo($"jobs/new?taskId={_task.TaskId}"))">Create job</FluentButton>
+                <FluentButton Appearance="Appearance.Outline" Disabled="@_busy" OnClick="DeleteTaskAsync">Delete</FluentButton>
+            }
+        </FluentStack>
+    </FluentStack>
+
+    @if (!_isNew)
+    {
+        <h2 style="margin-top: 2rem;">Steps</h2>
+        <p>Command templates and environment variables for this task.</p>
+
+        @if (_steps.Count == 0)
+        {
+            <p>No steps yet.</p>
+        }
+        else
+        {
+            @foreach (var step in _steps.OrderBy(s => s.StepNumber))
+            {
+                <FluentCard Class="editor-card" @key="step.TaskStepId">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
+                        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8" Wrap="true">
+                            <FluentNumberField @bind-Value="step.StepNumber" Label="Step #" Style="width:6rem;" />
+                            <FluentTextField @bind-Value="step.Title" Label="Title" Style="flex:1; min-width:12rem;" />
+                        </FluentStack>
+                        <FluentTextArea @bind-Value="step.Description" Label="Description" Rows="2" Style="width:100%;" />
+                        <FluentTextArea @bind-Value="step.Command" Label="Command" Rows="2" Style="width:100%;" />
+
+                        <h4>Environment variables</h4>
+                        @for (var i = 0; i < step.EnvironmentVariables.Count; i++)
+                        {
+                            var index = i;
+                            var env = step.EnvironmentVariables[index];
+                            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8" Wrap="true" @key="@($"{step.TaskStepId}-env-{index}")">
+                                <FluentTextField @bind-Value="env.Name" Label="Name" Style="min-width:10rem;" />
+                                <FluentTextField @bind-Value="env.Value" Label="Value" Style="min-width:10rem;" />
+                                <FluentButton Appearance="Appearance.Lightweight" OnClick="@(() => step.EnvironmentVariables.RemoveAt(index))">Remove</FluentButton>
+                            </FluentStack>
+                        }
+                        <FluentButton Appearance="Appearance.Lightweight" OnClick="@(() => step.EnvironmentVariables.Add(new EnvironmentVariable { Name = "", Value = "" }))">Add variable</FluentButton>
+
+                        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8">
+                            <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="@(() => SaveStepAsync(step))">Save step</FluentButton>
+                            <FluentButton Appearance="Appearance.Outline" Disabled="@_busy" OnClick="@(() => DeleteStepAsync(step))">Delete step</FluentButton>
+                        </FluentStack>
+                    </FluentStack>
+                </FluentCard>
+            }
+        }
+
+        <FluentCard Class="editor-card">
+            <h3>Add step</h3>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
+                <FluentNumberField @bind-Value="_newStep.StepNumber" Label="Step #" Style="width:6rem;" />
+                <FluentTextField @bind-Value="_newStep.Title" Label="Title" Style="width:100%;" />
+                <FluentTextArea @bind-Value="_newStep.Description" Label="Description" Rows="2" Style="width:100%;" />
+                <FluentTextArea @bind-Value="_newStep.Command" Label="Command" Rows="2" Style="width:100%;" />
+                <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="AddStepAsync">Add step</FluentButton>
+            </FluentStack>
+        </FluentCard>
+    }
+}
+
+@code {
+    [Parameter] public Guid? TaskId { get; set; }
+
+    private bool _isNew;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _status;
+    private TaskModel? _task;
+    private List<TaskStep> _steps = [];
+    private TaskStep _newStep = CreateBlankStep(Guid.Empty);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isNew = TaskId is null;
+        try
+        {
+            if (_isNew)
+            {
+                _task = new TaskModel
+                {
+                    TaskId = Guid.Empty,
+                    Title = "",
+                    Description = "",
+                };
+            }
+            else
+            {
+                _task = await Api.GetTaskAsync(TaskId!.Value);
+                if (_task is null)
+                {
+                    _error = "Task not found.";
+                }
+                else
+                {
+                    await LoadStepsAsync();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadStepsAsync()
+    {
+        if (_task is null)
+        {
+            return;
+        }
+
+        var all = await Api.GetTaskStepsAsync();
+        _steps = all.Where(step => step.TaskId == _task.TaskId).OrderBy(step => step.StepNumber).ToList();
+        _newStep = CreateBlankStep(_task.TaskId, (_steps.LastOrDefault()?.StepNumber ?? 0) + 1);
+    }
+
+    private async Task SaveTaskAsync()
+    {
+        if (_task is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            if (_isNew)
+            {
+                _task = await Api.CreateTaskAsync(_task);
+                _isNew = false;
+                Nav.NavigateTo($"tasks/{_task.TaskId}");
+                return;
+            }
+
+            _task = await Api.UpdateTaskAsync(_task.TaskId, _task);
+            _status = "Task saved.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteTaskAsync()
+    {
+        if (_task is null || _isNew)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            foreach (var step in _steps.ToList())
+            {
+                await Api.DeleteTaskStepAsync(step.TaskStepId);
+            }
+
+            await Api.DeleteTaskAsync(_task.TaskId);
+            Nav.NavigateTo("tasks");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _busy = false;
+        }
+    }
+
+    private async Task AddStepAsync()
+    {
+        if (_task is null || string.IsNullOrWhiteSpace(_newStep.Title))
+        {
+            _error = "Step title is required.";
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            _newStep.TaskId = _task.TaskId;
+            await Api.CreateTaskStepAsync(_newStep);
+            await LoadStepsAsync();
+            _status = "Step added.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SaveStepAsync(TaskStep step)
+    {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            step.EnvironmentVariables = step.EnvironmentVariables
+                .Where(variable => !string.IsNullOrWhiteSpace(variable.Name))
+                .ToList();
+            await Api.UpdateTaskStepAsync(step.TaskStepId, step);
+            await LoadStepsAsync();
+            _status = "Step saved.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteStepAsync(TaskStep step)
+    {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            await Api.DeleteTaskStepAsync(step.TaskStepId);
+            await LoadStepsAsync();
+            _status = "Step deleted.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static TaskStep CreateBlankStep(Guid taskId, int stepNumber = 1) => new()
+    {
+        TaskStepId = Guid.Empty,
+        TaskId = taskId,
+        StepNumber = stepNumber,
+        Title = "",
+        Description = "",
+        Command = "",
+        EnvironmentVariables = [],
+    };
+}

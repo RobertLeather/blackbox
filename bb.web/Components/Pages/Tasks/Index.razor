@@ -1,0 +1,56 @@
+@page "/tasks"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Tasks</PageTitle>
+
+<div class="page-header">
+    <h1>Tasks</h1>
+    <FluentButton Appearance="Appearance.Accent" OnClick="@(() => Nav.NavigateTo("tasks/new"))">New task</FluentButton>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else if (_loading)
+{
+    <p>Loading tasks…</p>
+}
+else if (_tasks.Count == 0)
+{
+    <p>No tasks yet. Create a task blueprint to start jobs from.</p>
+}
+else
+{
+    <FluentDataGrid Items="@_tasks.AsQueryable()" TGridItem="TaskModel" GridTemplateColumns="2fr 3fr 1fr" Style="width:100%;">
+        <PropertyColumn Title="Title" Property="@(t => t!.Title)" Sortable="true" />
+        <PropertyColumn Title="Description" Property="@(t => t!.Description)" />
+        <TemplateColumn Title="">
+            <FluentButton Appearance="Appearance.Lightweight" OnClick="@(() => Nav.NavigateTo($"tasks/{context.TaskId}"))">Open</FluentButton>
+        </TemplateColumn>
+    </FluentDataGrid>
+}
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private List<TaskModel> _tasks = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tasks = (await Api.GetTasksAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

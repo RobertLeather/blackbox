@@ -1,5 +1,8 @@
-using MongoDB.Driver;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
+using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver;
 
 namespace bb.db;
 
@@ -14,8 +17,26 @@ public class MongoService
 
     static MongoService()
     {
-        var conventions = new ConventionPack { new CamelCaseElementNameConvention() };
+        // Seed scripts store Guids as strings; Mongo also adds ObjectId _id on each doc.
+        BsonSerializer.RegisterSerializer(new GuidSerializer(BsonType.String));
+        var conventions = new ConventionPack
+        {
+            new CamelCaseElementNameConvention(),
+            new IgnoreExtraElementsConvention(true),
+        };
         ConventionRegistry.Register("bb.camelCase", conventions, _ => true);
+
+        // User.Id must map to element "id", not Mongo's ObjectId _id.
+        if (!BsonClassMap.IsClassMapRegistered(typeof(bb.domain.User)))
+        {
+            BsonClassMap.RegisterClassMap<bb.domain.User>(cm =>
+            {
+                cm.AutoMap();
+                cm.SetIgnoreExtraElements(true);
+                cm.MapMember(user => user.Id).SetElementName("id");
+                cm.SetIdMember(null!);
+            });
+        }
     }
 
     public MongoService()

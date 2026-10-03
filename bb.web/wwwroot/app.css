@@ -47,6 +47,61 @@ body[data-theme="dark"] {
     width: 100%;
 }
 
+.page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+}
+
+.page-actions {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.summary-card {
+    min-width: 12rem;
+    padding: 1rem;
+}
+
+.summary-count {
+    font-size: 2rem;
+    font-weight: 600;
+    margin: 0.5rem 0 1rem;
+}
+
+.editor-card {
+    margin: 1rem 0;
+    padding: 1rem;
+}
+
+.form-select {
+    display: block;
+    width: 100%;
+    margin-top: 0.35rem;
+    margin-bottom: 0.75rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--neutral-stroke-rest, #d1d1d1);
+    border-radius: 4px;
+    background: var(--neutral-fill-input-rest, #fff);
+    color: inherit;
+    font: inherit;
+}
+
+.output-block {
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--neutral-layer-2, #f5f5f5);
+    border: 1px solid var(--neutral-stroke-divider-rest, #e0e0e0);
+    border-radius: 4px;
+    padding: 0.75rem;
+    max-height: 16rem;
+    overflow: auto;
+}
+
 .manage {
     width: 100dvw;
 }

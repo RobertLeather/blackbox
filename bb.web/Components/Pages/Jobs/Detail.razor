@@ -1,0 +1,180 @@
+@page "/jobs/{JobId:guid}"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject BlackBoxApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Job detail</PageTitle>
+
+<div class="page-header">
+    <h1>Job detail</h1>
+    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8">
+        <FluentButton Appearance="Appearance.Neutral" OnClick="RefreshAsync" Disabled="@_busy">Refresh</FluentButton>
+        <FluentButton Appearance="Appearance.Neutral" OnClick="@(() => Nav.NavigateTo("jobs"))">Back to jobs</FluentButton>
+    </FluentStack>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+@if (_loading)
+{
+    <p>Loading job…</p>
+}
+else if (_detail?.Job is { } job)
+{
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8" Style="max-width: 56rem;">
+        <p><strong>Name:</strong> @job.Name</p>
+        <p><strong>Status:</strong> <FluentBadge Appearance="Appearance.Accent">@job.Status</FluentBadge></p>
+        <p><strong>Created:</strong> @job.CreatedAt.ToString("u")</p>
+        <p><strong>Task:</strong> <a href="@($"tasks/{job.TaskId}")">@job.TaskId</a></p>
+        <p><strong>User:</strong> @job.UserId</p>
+        @if (_autoRefresh)
+        {
+            <p class="alert">Auto-refreshing while the job is @_detail.Job.Status…</p>
+        }
+
+        <h2>Steps</h2>
+        <FluentDataGrid Items="@job.Steps.OrderBy(step => step.StepNumber).AsQueryable()" TGridItem="JobStep" GridTemplateColumns="1fr 2fr 3fr" Style="width:100%;">
+            <PropertyColumn Title="#" Property="@(s => s!.StepNumber)" />
+            <PropertyColumn Title="Task step" Property="@(s => s!.TaskStepId)" />
+            <TemplateColumn Title="Env">
+                @(string.Join(", ", context.EnvironmentVariables.Select(v => $"{v.Name}={v.Value}")))
+            </TemplateColumn>
+        </FluentDataGrid>
+
+        @if (_detail.Result is { } result)
+        {
+            <h2>Result</h2>
+            <p><strong>Completed:</strong> @result.CompletedAt.ToString("u")</p>
+            <p><strong>Status:</strong> @result.Status</p>
+            @foreach (var stepResult in result.Steps.OrderBy(step => step.StepNumber))
+            {
+                <FluentCard Class="editor-card" @key="stepResult.JobStepId">
+                    <h3>Step @stepResult.StepNumber (exit @stepResult.ExitCode)</h3>
+                    <p>@stepResult.StartedAt.ToString("u") → @stepResult.CompletedAt.ToString("u")</p>
+                    <h4>stdout</h4>
+                    <pre class="output-block">@stepResult.Stdout</pre>
+                    <h4>stderr</h4>
+                    <pre class="output-block">@stepResult.Stderr</pre>
+                </FluentCard>
+            }
+        }
+
+        @if (_detail.Error is { } error)
+        {
+            <h2>Error</h2>
+            <div class="alert alert-danger">
+                <p><strong>Failed:</strong> @error.FailedAt.ToString("u")</p>
+                @if (error.StepNumber is int stepNumber)
+                {
+                    <p><strong>Step:</strong> @stepNumber</p>
+                }
+                <p>@error.Message</p>
+                @if (!string.IsNullOrWhiteSpace(error.StackTrace))
+                {
+                    <pre class="output-block">@error.StackTrace</pre>
+                }
+            </div>
+        }
+    </FluentStack>
+}
+
+@code {
+    [Parameter] public Guid JobId { get; set; }
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _autoRefresh;
+    private string? _error;
+    private JobDetail? _detail;
+    private CancellationTokenSource? _pollCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        StartPollingIfNeeded();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            _detail = await Api.GetJobAsync(JobId);
+            if (_detail is null)
+            {
+                _error = "Job not found.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+            _busy = false;
+            StartPollingIfNeeded();
+        }
+    }
+
+    private void StartPollingIfNeeded()
+    {
+        var shouldPoll = _detail?.Job.Status is JobStatus.Queued or JobStatus.Running;
+        _autoRefresh = shouldPoll;
+        if (!shouldPoll)
+        {
+            _pollCts?.Cancel();
+            return;
+        }
+
+        if (_pollCts is { IsCancellationRequested: false })
+        {
+            return;
+        }
+
+        _pollCts?.Cancel();
+        _pollCts = new CancellationTokenSource();
+        _ = PollAsync(_pollCts.Token);
+    }
+
+    private async Task PollAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+                _detail = await Api.GetJobAsync(JobId, cancellationToken);
+                await InvokeAsync(StateHasChanged);
+                if (_detail?.Job.Status is not (JobStatus.Queued or JobStatus.Running))
+                {
+                    _autoRefresh = false;
+                    await InvokeAsync(StateHasChanged);
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Page disposed or polling stopped.
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _autoRefresh = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

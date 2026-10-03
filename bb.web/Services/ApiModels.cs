@@ -1,0 +1,32 @@
+using EnvironmentVariable = bb.domain.EnvironmentVariable;
+using Job = bb.domain.Job;
+using JobError = bb.domain.JobError;
+using JobResult = bb.domain.JobResult;
+
+namespace bb.web.Services;
+
+public sealed class JobDetail
+{
+    public required Job Job { get; set; }
+    public JobResult? Result { get; set; }
+    public JobError? Error { get; set; }
+}
+
+public sealed class CreateJobRequest
+{
+    public required Guid TaskId { get; set; }
+    public required Guid UserId { get; set; }
+    public string? Name { get; set; }
+    public List<CreateJobStepRequest> Steps { get; set; } = [];
+}
+
+public sealed class CreateJobStepRequest
+{
+    public required Guid TaskStepId { get; set; }
+    public List<EnvironmentVariable> EnvironmentVariables { get; set; } = [];
+}
+
+public sealed class ApiErrorResponse
+{
+    public string? Error { get; set; }
+}

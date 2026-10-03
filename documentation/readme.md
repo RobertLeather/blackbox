@@ -8,7 +8,7 @@ Black Boxes is an automated, distributed cybersecurity testing platform. An admi
 
 Target framework for all .NET projects: **.NET 10**.
 
-Solution file: `bb.slnx` (includes `bb.api`, `bb.db`, `bb.domain`, `bb.agent`, `bb.queue`, `bb.test`, `bb.web` — not `bb.kali`, `bb.db.server`, `bb.queue.server`, or the empty `bb.engine` tree).
+Solution file: `bb.slnx` (includes `bb.api`, `bb.db`, `bb.domain`, `bb.agent`, `bb.queue`, `bb.test`, `bb.web` — not `bb.kali`, `bb.db.server`, or `bb.queue.server`).
 
 ## Architecture (current)
 
@@ -40,7 +40,7 @@ bb.db          → bb.domain
 bb.queue       → bb.domain, bb.db
 bb.api         → bb.domain, bb.db, bb.queue
 bb.agent       → bb.domain, bb.db, bb.queue (+ SSH.NET)
-bb.web         → (none of the bb.* libraries yet)
+bb.web         → bb.domain
 bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 ```
 
@@ -48,7 +48,7 @@ bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 
 | Project | Path | Role | Status |
 |-|-|-|-|
-| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Scaffold only (template Home/Counter/Weather). No API client or domain pages yet. |
+| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Users pages + `BlackBoxApiClient` via `ApiUrl`. Reports deferred until P3 model. |
 | `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports. | Tasks, task-steps, users, jobs: full CRUD for tasks/task-steps/users; jobs `GET`/`POST` with detail. |
 | `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult; JobError create/get. |
 | `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`. |
@@ -58,7 +58,6 @@ bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 | `bb.queue.server` | `bb.queue.server/` | RabbitMQ 3.13 management Dockerfile. | Working. |
 | `bb.db.server` | `bb.db.server/` | MongoDB 7 Dockerfile + `init-mongo.js` seed data. | Seeds users/tasks/steps + empty job collections. |
 | `bb.test` | `bb.test/` | MSTest unit tests for queue + DB tables. | Codec, JobManagement, RabbitMqManager, tables, JobProcessor. |
-| `bb.engine` | `bb.engine/` | Leftover build artifacts only (no `.csproj` / source). | Abandoned; remove or revive intentionally. |
 
 Infrastructure compose files:
 
@@ -75,6 +74,7 @@ Infrastructure compose files:
 | Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`, `JobTable.cs`, `JobResultTable.cs`, `JobErrorTable.cs` |
 | Queue | `bb.queue/RabbitMqManager.cs`, `JobManagement.cs`, `ResultManagement.cs`, `ErrorManagement.cs`, `JobMessageCodec.cs`, `JobDelivery.cs`, `setup.cs` |
 | API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs`, `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs` |
+| Web | `bb.web/Program.cs`; `Services/BlackBoxApiClient.cs`, `Services/ApiModels.cs`; pages under `Components/Pages/{Tasks,Jobs,Users}` |
 | Agent | `bb.agent/Program.cs`, `JobProcessor.cs`, `SshCommandExecutor.cs`, `ICommandExecutor.cs` |
 | Seed / infra | `bb.db.server/init-mongo.js`; `docker-compose.yml`; `docker-compose.dev.yml` |
 | Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs` |
@@ -275,7 +275,19 @@ Seed data (`bb.db.server/init-mongo.js`): 3 sample users with `id` values, 1 smo
 
 ## Web UI
 
-`bb.web` is a Fluent UI Blazor Server template. Nav: Home, Counter, Weather. Theme switcher exists. No pages for Tasks, Jobs, Users, Results, or Reports. Compose sets `ApiUrl=http://bb-api:8080`, but `bb.web/appsettings.json` has no `ApiUrl` and `Program.cs` does not register an API client.
+`bb.web` is a Fluent UI Blazor Server admin app. Theme switcher remains. Nav: Home, Tasks, Jobs, Users.
+
+| Route | Page | Behavior |
+|-|-|-|
+| `/` | Home | Counts from API + quick links |
+| `/tasks` | Task list | List tasks; open editor |
+| `/tasks/new`, `/tasks/{taskId}` | Task editor | Create/update/delete task; manage TaskSteps + env vars |
+| `/jobs` | Job list | List jobs by created time |
+| `/jobs/new` | Create job | Pick task + active user, override step env, enqueue |
+| `/jobs/{jobId}` | Job detail | Status, steps, result stdout/stderr, error; auto-refresh while queued/running |
+| `/users` | Users | List users; create; activate/deactivate via switch |
+
+HTTP access goes through `bb.web.Services.BlackBoxApiClient` (`AddHttpClient`). Base URL from config/env `ApiUrl` (appsettings default `http://localhost:5037`; compose `http://bb-api:8080`). Project references `bb.domain` for shared records. Reports UI waits on the P3 report model.
 
 ## Conventions for agents
 
@@ -313,7 +325,7 @@ dotnet test bb.test/bb.test.csproj
 
 ## Suggested next vertical slice
 
-P0 job pipeline and P1 CRUD/API surface are in place. Next useful slice is the admin UI (P2), then auth and scheduling.
+P0–P2 are in place (job pipeline, CRUD/API, admin UI). Next useful slice is auth and the P3 product models (packages/licenses/reports), then scheduling.
 
 ## Todo — elements to create
 
@@ -345,12 +357,12 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 
 ### P2 — Admin website
 
-- [ ] Replace template Counter/Weather pages with Black Boxes navigation.
-- [ ] HTTP client to `bb.api` using `ApiUrl` (add to appsettings + compose).
-- [ ] Pages: Task list/detail/editor (including TaskSteps + env vars).
-- [ ] Pages: create Job from Task, monitor Job status, view results.
-- [ ] Pages: Users (list/activate).
-- [ ] Pages: Reports (once report model exists).
+- [x] Replace template Counter/Weather pages with Black Boxes navigation.
+- [x] HTTP client to `bb.api` using `ApiUrl` (add to appsettings + compose).
+- [x] Pages: Task list/detail/editor (including TaskSteps + env vars).
+- [x] Pages: create Job from Task, monitor Job status, view results.
+- [x] Pages: Users (list/activate).
+- [ ] Pages: Reports (once report model exists). — blocked on P3 report model.
 
 ### P3 — Product features named in the original overview
 
@@ -363,7 +375,7 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 
 ### P4 — Hardening and cleanup
 
-- [ ] Decide fate of empty `bb.engine/` (delete or rebuild).
+- [x] Decide fate of empty `bb.engine/` (delete or rebuild). — deleted; no longer referenced.
 - [ ] Align `.continue/rules/readme.md` with real paths (`bb.db`, not `bb.api.db`).
 - [ ] AuthN/AuthZ for `bb.api` and `bb.web`.
 - [ ] Replace Kali image default credentials / lock down SSH for non-dev use.

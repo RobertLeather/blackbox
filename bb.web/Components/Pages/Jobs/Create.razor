@@ -1,0 +1,178 @@
+@page "/jobs/new"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Create job</PageTitle>
+
+<div class="page-header">
+    <h1>Create job</h1>
+    <FluentButton Appearance="Appearance.Neutral" OnClick="@(() => Nav.NavigateTo("jobs"))">Back to jobs</FluentButton>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+@if (_loading)
+{
+    <p>Loading…</p>
+}
+else
+{
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Style="max-width: 48rem;">
+        <label>
+            Task
+            <select class="form-select" @bind="_selectedTaskId" @bind:after="OnTaskChangedAsync">
+                <option value="@Guid.Empty">Select a task…</option>
+                @foreach (var task in _tasks)
+                {
+                    <option value="@task.TaskId">@task.Title</option>
+                }
+            </select>
+        </label>
+
+        <label>
+            User
+            <select class="form-select" @bind="_selectedUserId">
+                <option value="@Guid.Empty">Select a user…</option>
+                @foreach (var user in _users.Where(u => u.IsActive))
+                {
+                    <option value="@user.Id">@user.FirstName @user.LastName (@user.Email)</option>
+                }
+            </select>
+        </label>
+
+        <FluentTextField @bind-Value="_jobName" Label="Job name (optional)" Style="width:100%;" />
+
+        @if (_selectedSteps.Count > 0)
+        {
+            <h3>Step environment overrides</h3>
+            @foreach (var step in _selectedSteps)
+            {
+                <FluentCard Class="editor-card" @key="step.TaskStepId">
+                    <strong>@step.StepNumber. @step.Title</strong>
+                    <p><code>@step.Command</code></p>
+                    @for (var i = 0; i < step.EnvironmentVariables.Count; i++)
+                    {
+                        var env = step.EnvironmentVariables[i];
+                        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8" Wrap="true" @key="@($"{step.TaskStepId}-{env.Name}-{i}")">
+                            <FluentTextField Value="@env.Name" Label="Name" ReadOnly="true" Style="min-width:10rem;" />
+                            <FluentTextField @bind-Value="env.Value" Label="Value" Style="min-width:10rem;" />
+                        </FluentStack>
+                    }
+                    @if (step.EnvironmentVariables.Count == 0)
+                    {
+                        <p>No environment variables on this step.</p>
+                    }
+                </FluentCard>
+            }
+        }
+
+        <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="CreateAsync">Enqueue job</FluentButton>
+    </FluentStack>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "taskId")] public Guid? TaskId { get; set; }
+
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _jobName;
+    private Guid _selectedTaskId = Guid.Empty;
+    private Guid _selectedUserId = Guid.Empty;
+    private List<TaskModel> _tasks = [];
+    private List<User> _users = [];
+    private List<TaskStep> _allSteps = [];
+    private List<TaskStep> _selectedSteps = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tasks = (await Api.GetTasksAsync()).OrderBy(task => task.Title).ToList();
+            _users = (await Api.GetUsersAsync()).OrderBy(user => user.Email).ToList();
+            _allSteps = (await Api.GetTaskStepsAsync()).ToList();
+
+            if (TaskId is Guid taskId && taskId != Guid.Empty)
+            {
+                _selectedTaskId = taskId;
+                await OnTaskChangedAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task OnTaskChangedAsync()
+    {
+        _selectedSteps = _allSteps
+            .Where(step => step.TaskId == _selectedTaskId)
+            .OrderBy(step => step.StepNumber)
+            .Select(step => new TaskStep
+            {
+                TaskStepId = step.TaskStepId,
+                TaskId = step.TaskId,
+                StepNumber = step.StepNumber,
+                Title = step.Title,
+                Description = step.Description,
+                Command = step.Command,
+                EnvironmentVariables = step.EnvironmentVariables
+                    .Select(variable => new EnvironmentVariable { Name = variable.Name, Value = variable.Value })
+                    .ToList(),
+            })
+            .ToList();
+
+        var task = _tasks.FirstOrDefault(item => item.TaskId == _selectedTaskId);
+        if (task is not null && string.IsNullOrWhiteSpace(_jobName))
+        {
+            _jobName = task.Title;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_selectedTaskId == Guid.Empty || _selectedUserId == Guid.Empty)
+        {
+            _error = "Select a task and an active user.";
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            var request = new CreateJobRequest
+            {
+                TaskId = _selectedTaskId,
+                UserId = _selectedUserId,
+                Name = _jobName,
+                Steps = _selectedSteps.Select(step => new CreateJobStepRequest
+                {
+                    TaskStepId = step.TaskStepId,
+                    EnvironmentVariables = step.EnvironmentVariables
+                        .Where(variable => !string.IsNullOrWhiteSpace(variable.Name))
+                        .ToList(),
+                }).ToList(),
+            };
+
+            var job = await Api.CreateJobAsync(request);
+            Nav.NavigateTo($"jobs/{job.Id}");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _busy = false;
+        }
+    }
+}

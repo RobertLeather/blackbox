@@ -1,11 +1,73 @@
-﻿@page "/"
+@page "/"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Black Boxes</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>Black Boxes</h1>
+<p>Admin console for security tasks, jobs, and users.</p>
 
-Welcome to your new Fluent Blazor app. This is meant to be fluent.
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else if (_loading)
+{
+    <p>Loading overview…</p>
+}
+else
+{
+    <FluentStack Orientation="Orientation.Horizontal" Wrap="true" HorizontalGap="16" VerticalGap="16">
+        <FluentCard Class="summary-card">
+            <h3>Tasks</h3>
+            <p class="summary-count">@_taskCount</p>
+            <FluentAnchor Href="tasks" Appearance="Appearance.Accent">Manage tasks</FluentAnchor>
+        </FluentCard>
+        <FluentCard Class="summary-card">
+            <h3>Jobs</h3>
+            <p class="summary-count">@_jobCount</p>
+            <FluentAnchor Href="jobs" Appearance="Appearance.Accent">Monitor jobs</FluentAnchor>
+        </FluentCard>
+        <FluentCard Class="summary-card">
+            <h3>Users</h3>
+            <p class="summary-count">@_userCount</p>
+            <FluentAnchor Href="users" Appearance="Appearance.Accent">Manage users</FluentAnchor>
+        </FluentCard>
+    </FluentStack>
 
-<FluentEmoji Value="@(new Emojis.PeopleBody.Color.Default.Artist())" />
+    <div class="page-actions" style="margin-top: 1.5rem;">
+        <FluentButton Appearance="Appearance.Accent" OnClick="@(() => Nav.NavigateTo("jobs/new"))">Create job</FluentButton>
+        <FluentButton Appearance="Appearance.Neutral" OnClick="@(() => Nav.NavigateTo("tasks/new"))">New task</FluentButton>
+    </div>
+}
 
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = default!;
 
+    private bool _loading = true;
+    private string? _error;
+    private int _taskCount;
+    private int _jobCount;
+    private int _userCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tasks = await Api.GetTasksAsync();
+            var jobs = await Api.GetJobsAsync();
+            var users = await Api.GetUsersAsync();
+            _taskCount = tasks.Count;
+            _jobCount = jobs.Count;
+            _userCount = users.Count;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}
