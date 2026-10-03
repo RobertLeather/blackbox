@@ -1,26 +1,40 @@
+using bb.api;
+using bb.db;
 using bb.queue;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-builder.Services.AddSingleton<bb.db.MongoService>();
-builder.Services.AddSingleton<bb.db.TaskTable>();
-builder.Services.AddSingleton<bb.db.UserTable>();
-builder.Services.AddSingleton<bb.db.TaskStepTable>();
+builder.Services.AddSingleton(_ => new MongoService(
+    MongoService.ResolveConnectionString(),
+    MongoService.ResolveDatabaseName()));
+builder.Services.AddSingleton<TaskTable>();
+builder.Services.AddSingleton<UserTable>();
+builder.Services.AddSingleton<TaskStepTable>();
+builder.Services.AddSingleton<JobTable>();
+builder.Services.AddSingleton<JobResultTable>();
+builder.Services.AddSingleton<JobErrorTable>();
 builder.Services.AddSingleton<bb.api.TaskFactory>();
-builder.Services.AddSingleton<bb.api.UserFactory>();
-builder.Services.AddSingleton<bb.api.TaskStepFactory>();
-builder.Services.AddSingleton(_ => new RabbitMqManager("localhost", "guest", "guest"));
+builder.Services.AddSingleton<UserFactory>();
+builder.Services.AddSingleton<TaskStepFactory>();
+builder.Services.AddSingleton<JobFactory>();
+builder.Services.AddSingleton(_ => new JobMessageCodec());
+builder.Services.AddSingleton(sp =>
+{
+    var host = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? "localhost";
+    var username = Environment.GetEnvironmentVariable("RABBITMQ_USERNAME") ?? "guest";
+    var password = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? "guest";
+    return new RabbitMqManager(host, username, password);
+});
+builder.Services.AddSingleton<JobManagement>();
+builder.Services.AddSingleton<ResultManagement>();
+builder.Services.AddSingleton<ErrorManagement>();
 
 var app = builder.Build();
 
 var queueManager = app.Services.GetRequiredService<RabbitMqManager>();
-// Setup the configuration for RabbitMQ, if not present on startup.
 Setup.ConfigureRabbitMq(queueManager);
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -33,12 +47,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.MapGet("/version", () =>
-{
-    var version = new Version(1, 0, 0);
-    return version;
-})
-.WithName("version");
+app.MapGet("/version", () => new Version(1, 0, 0))
+    .WithName("version");
 
 app.MapGet("/tasks", (bb.api.TaskFactory factory) => factory.GetAll())
     .WithName("GetTasks");
@@ -50,6 +60,28 @@ app.MapGet("/tasks/{taskId:guid}", (Guid taskId, bb.api.TaskFactory factory) =>
 })
 .WithName("GetTask");
 
+app.MapGet("/jobs", (JobFactory factory) => factory.GetAll())
+    .WithName("GetJobs");
 
+app.MapGet("/jobs/{jobId:guid}", (Guid jobId, JobFactory factory) =>
+{
+    var detail = factory.GetDetail(jobId);
+    return detail is null ? Results.NotFound() : Results.Ok(detail);
+})
+.WithName("GetJob");
+
+app.MapPost("/jobs", (CreateJobRequest request, JobFactory factory) =>
+{
+    try
+    {
+        var job = factory.Create(request);
+        return Results.Created($"/jobs/{job.Id}", job);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+})
+.WithName("CreateJob");
 
 app.Run();

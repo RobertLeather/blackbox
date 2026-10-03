@@ -1,8 +1,9 @@
-# Local MongoDB and RabbitMQ for debugging the .NET projects on the host.
+# Local MongoDB, RabbitMQ, and Kali for debugging the .NET projects on the host.
 #   docker compose -f docker-compose.dev.yml up -d
 #
 # bb.db.MongoService uses mongodb://localhost:27017 and database bbdb.
 # bb.queue.RabbitMqManager uses localhost:5672 and http://localhost:15672 as guest/guest.
+# bb.agent SSH defaults: localhost:2222 / kaliuser / password
 
 services:
   bb-db-server:
@@ -48,6 +49,21 @@ services:
       timeout: 5s
       retries: 10
       start_period: 40s
+
+  bb-kali:
+    build:
+      context: .
+      dockerfile: bb.kali/Dockerfile
+    container_name: bb-kali
+    ports:
+      - "127.0.0.1:2222:22"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "service ssh status || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
 
 volumes:
   bb-mongo-data:

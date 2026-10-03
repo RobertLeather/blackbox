@@ -8,5 +8,6 @@ public record Job
     public required DateTime CreatedAt { get; set; }
     public required Guid TaskId { get; set; }
     public required Guid UserId { get; set; }
+    public JobStatus Status { get; set; } = JobStatus.Queued;
     public List<JobStep> Steps { get; set; } = new List<JobStep>();
 }

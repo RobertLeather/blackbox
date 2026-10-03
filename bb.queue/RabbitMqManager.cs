@@ -1,4 +1,5 @@
 using System;
+using bb.domain;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using RabbitMQ.Client.Exceptions;

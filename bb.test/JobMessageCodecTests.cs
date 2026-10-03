@@ -36,8 +36,8 @@ public sealed class JobMessageCodecTests
         Assert.IsNull(encoded.ContentEncoding);
         Assert.IsNull(encoded.ZstdLevel);
         Assert.AreEqual(JobMessageCodec.ContentTypeJson, encoded.ContentType);
-        Assert.IsFalse(encoded.Encrypted);
-        Assert.IsTrue(Encoding.UTF8.GetString(encoded.Body).Contains("small", StringComparison.Ordinal));
+        Assert.IsTrue(encoded.Encrypted);
+        Assert.IsFalse(Encoding.UTF8.GetString(encoded.Body).Contains("small", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -49,7 +49,7 @@ public sealed class JobMessageCodecTests
 
         Assert.AreEqual(JobMessageCodec.ContentEncodingZstd, encoded.ContentEncoding);
         Assert.AreEqual(1, encoded.ZstdLevel);
-        Assert.IsFalse(encoded.Encrypted);
+        Assert.IsTrue(encoded.Encrypted);
     }
 
     [TestMethod]
@@ -116,16 +116,87 @@ public sealed class JobMessageCodecTests
     }
 
     [TestMethod]
-    public void Decode_treats_encryption_flag_as_identity_stub()
+    public void Encode_Decode_round_trips_encrypted_job()
     {
-        var job = CreateJob("encrypt-stub");
+        var job = CreateJob("encrypt-round-trip");
         var encoded = _codec.Encode(job);
+
+        Assert.IsTrue(encoded.Encrypted);
 
         var decoded = _codec.Decode(
             encoded.Body,
             encoded.ContentEncoding,
             encoded.ZstdLevel,
             encrypted: true);
+
+        AssertJobsEqual(job, decoded);
+    }
+
+    [TestMethod]
+    public void Encode_Decode_round_trips_job_result_and_error()
+    {
+        var result = new JobResult
+        {
+            Id = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            JobId = Guid.Parse("11111111-2222-3333-4444-555555555555"),
+            CompletedAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
+            Status = JobStatus.Succeeded,
+            Steps =
+            [
+                new JobStepResult
+                {
+                    JobStepId = Guid.Parse("99999999-8888-7777-6666-555555555555"),
+                    StepNumber = 1,
+                    ExitCode = 0,
+                    Stdout = "ok",
+                    Stderr = string.Empty,
+                    StartedAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
+                    CompletedAt = new DateTime(2026, 1, 2, 0, 0, 1, DateTimeKind.Utc),
+                },
+            ],
+        };
+
+        var encodedResult = _codec.EncodeResult(result);
+        var decodedResult = _codec.DecodeResult(
+            encodedResult.Body,
+            encodedResult.ContentEncoding,
+            encodedResult.ZstdLevel,
+            encodedResult.Encrypted);
+
+        Assert.AreEqual(result.Id, decodedResult.Id);
+        Assert.AreEqual(result.JobId, decodedResult.JobId);
+        Assert.AreEqual(result.Status, decodedResult.Status);
+        Assert.HasCount(1, decodedResult.Steps);
+
+        var error = new JobError
+        {
+            Id = Guid.NewGuid(),
+            JobId = result.JobId,
+            FailedAt = new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc),
+            Message = "boom",
+            StackTrace = "stack",
+            StepNumber = 1,
+        };
+
+        var encodedError = _codec.EncodeError(error);
+        var decodedError = _codec.DecodeError(
+            encodedError.Body,
+            encodedError.ContentEncoding,
+            encodedError.ZstdLevel,
+            encodedError.Encrypted);
+
+        Assert.AreEqual(error.Id, decodedError.Id);
+        Assert.AreEqual(error.Message, decodedError.Message);
+        Assert.AreEqual(error.StepNumber, decodedError.StepNumber);
+    }
+
+    [TestMethod]
+    public void Decode_accepts_plaintext_when_encrypted_flag_is_false()
+    {
+        var job = CreateJob("legacy-plaintext");
+        var json = JsonSerializer.SerializeToUtf8Bytes(job);
+
+        var decoded = _codec.Decode(json, contentEncoding: null, zstdLevel: null, encrypted: false);
 
         AssertJobsEqual(job, decoded);
     }
@@ -137,6 +208,7 @@ public sealed class JobMessageCodecTests
         Assert.AreEqual(expected.CreatedAt, actual.CreatedAt);
         Assert.AreEqual(expected.TaskId, actual.TaskId);
         Assert.AreEqual(expected.UserId, actual.UserId);
+        Assert.AreEqual(expected.Status, actual.Status);
         CollectionAssert.AreEqual(expected.Steps, actual.Steps);
     }
 
@@ -147,6 +219,7 @@ public sealed class JobMessageCodecTests
         CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
         TaskId = Guid.Parse("11111111-2222-3333-4444-555555555555"),
         UserId = Guid.Parse("66666666-7777-8888-9999-aaaaaaaaaaaa"),
+        Status = JobStatus.Queued,
         Steps = [],
     };
 

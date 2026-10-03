@@ -46,11 +46,14 @@ public sealed class JobManagementTests
         Assert.AreEqual(JobMessageCodec.ContentTypeJson, publishedProperties.ContentType);
         Assert.IsNull(publishedProperties.ContentEncoding);
         Assert.IsNotNull(publishedProperties.Headers);
-        Assert.IsFalse((bool)publishedProperties.Headers[JobMessageCodec.HeaderEncrypted]);
+        Assert.IsTrue((bool)publishedProperties.Headers[JobMessageCodec.HeaderEncrypted]);
         Assert.IsFalse(publishedProperties.Headers.ContainsKey(JobMessageCodec.HeaderZstdLevel));
 
-        var decoded = JsonSerializer.Deserialize<Job>(publishedBody);
-        Assert.IsNotNull(decoded);
+        var decoded = new JobMessageCodec().Decode(
+            publishedBody,
+            publishedProperties.ContentEncoding,
+            zstdLevel: null,
+            encrypted: true);
         AssertJobsEqual(job, decoded);
     }
 
@@ -268,6 +271,7 @@ public sealed class JobManagementTests
         CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
         TaskId = Guid.Parse("11111111-2222-3333-4444-555555555555"),
         UserId = Guid.Parse("66666666-7777-8888-9999-aaaaaaaaaaaa"),
+        Status = JobStatus.Queued,
         Steps = [],
     };
 
@@ -278,6 +282,7 @@ public sealed class JobManagementTests
         Assert.AreEqual(expected.CreatedAt, actual.CreatedAt);
         Assert.AreEqual(expected.TaskId, actual.TaskId);
         Assert.AreEqual(expected.UserId, actual.UserId);
+        Assert.AreEqual(expected.Status, actual.Status);
         CollectionAssert.AreEqual(expected.Steps, actual.Steps);
     }
 }

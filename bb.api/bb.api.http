@@ -5,7 +5,31 @@ Accept: application/json
 
 ###
 
-GET {{bb.api_HostAddress}}/tasks/00000000-0000-0000-0000-000000000000
+GET {{bb.api_HostAddress}}/tasks/5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22
 Accept: application/json
+
+###
+
+GET {{bb.api_HostAddress}}/jobs
+Accept: application/json
+
+###
+
+POST {{bb.api_HostAddress}}/jobs
+Content-Type: application/json
+
+{
+  "taskId": "5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22",
+  "userId": "A1111111-1111-1111-1111-111111111111",
+  "name": "PoC smoke job",
+  "steps": [
+    {
+      "taskStepId": "2D87D33F-A7E6-4FB0-ABA0-61396C723284",
+      "environmentVariables": [
+        { "name": "GREETING", "value": "from-api" }
+      ]
+    }
+  ]
+}
 
 ###

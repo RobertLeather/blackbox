@@ -1,15 +1,44 @@
 using bb.agent;
+using bb.db;
 using bb.queue;
 
 var hostname = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? "localhost";
 var username = Environment.GetEnvironmentVariable("RABBITMQ_USERNAME") ?? "guest";
 var password = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? "guest";
 
+var kaliHost = Environment.GetEnvironmentVariable("KALI_HOST") ?? "bb-kali";
+var kaliPort = int.TryParse(Environment.GetEnvironmentVariable("KALI_PORT"), out var parsedPort)
+    ? parsedPort
+    : 22;
+var kaliUsername = Environment.GetEnvironmentVariable("KALI_USERNAME") ?? "kaliuser";
+var kaliPassword = Environment.GetEnvironmentVariable("KALI_PASSWORD") ?? "password";
+
 using var rabbitMqManager = new RabbitMqManager(hostname, username, password);
 Setup.ConfigureRabbitMq(rabbitMqManager);
 
-var jobManagement = new JobManagement(rabbitMqManager);
-var processor = new JobProcessor();
+var codec = new JobMessageCodec();
+var jobManagement = new JobManagement(rabbitMqManager, codec);
+var resultManagement = new ResultManagement(rabbitMqManager, codec);
+var errorManagement = new ErrorManagement(rabbitMqManager, codec);
+
+var mongoService = new MongoService();
+var taskStepTable = new TaskStepTable(mongoService);
+var jobTable = new JobTable(mongoService);
+var jobResultTable = new JobResultTable(mongoService);
+var jobErrorTable = new JobErrorTable(mongoService);
+
+Console.WriteLine($"Connecting to Kali SSH at {kaliHost}:{kaliPort} as {kaliUsername}...");
+using var commandExecutor = new SshCommandExecutor(kaliHost, kaliPort, kaliUsername, kaliPassword);
+Console.WriteLine("Connected to Kali SSH.");
+
+var processor = new JobProcessor(
+    taskStepTable,
+    jobTable,
+    jobResultTable,
+    jobErrorTable,
+    resultManagement,
+    errorManagement,
+    commandExecutor);
 
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, eventArgs) =>
@@ -18,7 +47,7 @@ Console.CancelKeyPress += (_, eventArgs) =>
     cts.Cancel();
 };
 
-Console.WriteLine("bb.agent is monitoring the job queue. Press Ctrl+C to stop.");
+Console.WriteLine("bb.agent is monitoring the job queue (single-threaded). Press Ctrl+C to stop.");
 
 var idleWait = TimeSpan.FromSeconds(1);
 while (!cts.Token.IsCancellationRequested)
@@ -49,6 +78,16 @@ while (!cts.Token.IsCancellationRequested)
     catch (Exception ex)
     {
         Console.WriteLine($"Failed to process job {delivery.Job.Id}: {ex.Message}");
-        jobManagement.Reject(delivery, requeue: false);
+        // Outcome was published to the error queue inside ProcessJob when possible.
+        // Do not requeue; a failed job stays failed for this PoC.
+        try
+        {
+            jobManagement.Acknowledge(delivery);
+        }
+        catch (Exception ackEx)
+        {
+            Console.WriteLine($"Failed to acknowledge job {delivery.Job.Id}: {ackEx.Message}");
+            jobManagement.Reject(delivery, requeue: false);
+        }
     }
 }

@@ -8,11 +8,12 @@ public class JobManagement
     public const string JobQueueName = "job";
 
     private readonly RabbitMqManager _rabbitMqManager;
-    private readonly JobMessageCodec _codec = new();
+    private readonly JobMessageCodec _codec;
 
-    public JobManagement(RabbitMqManager rabbitMqManager)
+    public JobManagement(RabbitMqManager rabbitMqManager, JobMessageCodec? codec = null)
     {
         _rabbitMqManager = rabbitMqManager ?? throw new ArgumentNullException(nameof(rabbitMqManager));
+        _codec = codec ?? new JobMessageCodec();
     }
 
     public void AddJob(Job job)
@@ -21,19 +22,7 @@ public class JobManagement
 
         var encoded = _codec.Encode(job);
         var properties = _rabbitMqManager.CreateBasicProperties();
-        properties.Persistent = true;
-        properties.ContentType = encoded.ContentType;
-        properties.ContentEncoding = encoded.ContentEncoding;
-        properties.Headers = new Dictionary<string, object>
-        {
-            [JobMessageCodec.HeaderEncrypted] = encoded.Encrypted,
-        };
-
-        if (encoded.ZstdLevel is int level)
-        {
-            properties.Headers[JobMessageCodec.HeaderZstdLevel] = level;
-        }
-
+        QueueMessageHeaders.Apply(properties, encoded);
         _rabbitMqManager.Publish(JobQueueName, encoded.Body, properties);
     }
 
@@ -45,7 +34,8 @@ public class JobManagement
             return null;
         }
 
-        var job = DecodeDelivery(result);
+        var (contentEncoding, zstdLevel, encrypted) = QueueMessageHeaders.Read(result.BasicProperties);
+        var job = _codec.Decode(result.Body.ToArray(), contentEncoding, zstdLevel, encrypted);
         return new JobDelivery
         {
             Job = job,
@@ -68,34 +58,4 @@ public class JobManagement
     public uint GetPendingJobCount() => _rabbitMqManager.GetMessageCount(JobQueueName);
 
     public uint PurgeJobs() => _rabbitMqManager.PurgeQueue(JobQueueName);
-
-    private Job DecodeDelivery(BasicGetResult result)
-    {
-        var properties = result.BasicProperties;
-        var contentEncoding = properties?.ContentEncoding;
-        var headers = properties?.Headers;
-
-        int? zstdLevel = null;
-        if (headers is not null &&
-            headers.TryGetValue(JobMessageCodec.HeaderZstdLevel, out var levelValue) &&
-            levelValue is not null)
-        {
-            zstdLevel = Convert.ToInt32(levelValue);
-        }
-
-        var encrypted = false;
-        if (headers is not null &&
-            headers.TryGetValue(JobMessageCodec.HeaderEncrypted, out var encryptedValue) &&
-            encryptedValue is not null)
-        {
-            encrypted = encryptedValue switch
-            {
-                bool flag => flag,
-                byte[] bytes when bytes.Length == 1 => bytes[0] != 0,
-                _ => Convert.ToBoolean(encryptedValue),
-            };
-        }
-
-        return _codec.Decode(result.Body.ToArray(), contentEncoding, zstdLevel, encrypted);
-    }
 }
