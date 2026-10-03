@@ -1,3 +1,5 @@
+namespace bb.domain;
+
 // Define the Queue class for deserialization
 public record Queue
 {

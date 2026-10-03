@@ -6,12 +6,54 @@ services:
     container_name: bb-db-server
     ports:
       - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: bbdb
+    volumes:
+      - bb-mongo-data:/data/db
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 20s
+
+  bb-queue-server:
+    build:
+      context: .
+      dockerfile: bb.queue.server/Dockerfile
+    container_name: bb-queue-server
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit loopback_users []"
+    volumes:
+      - bb-rabbitmq-data:/var/lib/rabbitmq
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  bb-kali:
+    build:
+      context: .
+      dockerfile: bb.kali/Dockerfile
+    container_name: bb-kali
+    ports:
+      - "2222:22"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "service ssh status || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
 
   bb-api:
     build:
@@ -21,11 +63,18 @@ services:
     depends_on:
       bb-db-server:
         condition: service_healthy
+      bb-queue-server:
+        condition: service_healthy
     ports:
       - "8080:8080"
     environment:
       ASPNETCORE_URLS: http://+:8080
       ConnectionString: mongodb://bb-db-server:27017
+      MONGODB_DATABASE: bbdb
+      RABBITMQ_HOST: bb-queue-server
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+      BB_JOB_MESSAGE_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
     restart: unless-stopped
 
   bb-web:
@@ -51,20 +100,22 @@ services:
       bb-db-server:
         condition: service_healthy
       bb-queue-server:
-        condition: service_started
+        condition: service_healthy
+      bb-kali:
+        condition: service_healthy
     restart: unless-stopped
     environment:
       ConnectionString: mongodb://bb-db-server:27017
+      MONGODB_DATABASE: bbdb
       RABBITMQ_HOST: bb-queue-server
       RABBITMQ_USERNAME: guest
       RABBITMQ_PASSWORD: guest
+      BB_JOB_MESSAGE_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      KALI_HOST: bb-kali
+      KALI_PORT: "22"
+      KALI_USERNAME: kaliuser
+      KALI_PASSWORD: password
 
-  bb-queue-server:
-    build:
-      context: .
-      dockerfile: bb.queue.server/Dockerfile
-    container_name: bb-queue-server
-    ports:
-      - "5672:5672"
-      - "15672:15672"
-    restart: unless-stopped
+volumes:
+  bb-mongo-data:
+  bb-rabbitmq-data:

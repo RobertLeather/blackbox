@@ -18,16 +18,16 @@ bb.web (Blazor FluentUI)
     ▼
 bb.api (Minimal API + OpenAPI)
     │                │
-    │ MongoDB        │ RabbitMQ publish (intended)
+    │ MongoDB        │ RabbitMQ publish (job)
     ▼                ▼
 bb.db ──► bb.db.server     bb.queue ──► bb.queue.server
 (bbdb)                     (queues: job, result, error)
                                  │
-                                 ▼ consume
-                            bb.agent ──► (future) bb.kali
+                                 ▼ consume job
+                            bb.agent ──SSH──► bb.kali
                                  │
-                                 ▼ write results (intended)
-                               bb.db
+                                 ├── persist JobResult / JobError
+                                 └── publish result / error queues
 ```
 
 Shared contracts live in `bb.domain`. Queue transport helpers live in `bb.queue`. Persistence helpers live in `bb.db`.
@@ -39,9 +39,9 @@ bb.domain          (no project refs)
 bb.db          → bb.domain
 bb.queue       → bb.domain, bb.db
 bb.api         → bb.domain, bb.db, bb.queue
-bb.agent       → bb.domain, bb.db, bb.queue
+bb.agent       → bb.domain, bb.db, bb.queue (+ SSH.NET)
 bb.web         → (none of the bb.* libraries yet)
-bb.test        → bb.db, bb.queue  (pulls bb.domain transitively)
+bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 ```
 
 ## Terms / Projects
@@ -49,39 +49,39 @@ bb.test        → bb.db, bb.queue  (pulls bb.domain transitively)
 | Project | Path | Role | Status |
 |-|-|-|-|
 | `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Scaffold only (template Home/Counter/Weather). No API client or domain pages yet. |
-| `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports. | Partial: `GET /version`, `GET /tasks`, `GET /tasks/{taskId}`. |
-| `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Read paths for Task/TaskStep/User; Create/Update/Delete mostly unimplemented. |
-| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Core records exist; Job status / result types missing. |
-| `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Polling loop works; `JobProcessor` only logs the job. |
-| `bb.kali` | `bb.kali/` | Kali Linux image with Metasploit and SSH. | Dockerfile exists; **not** wired into `docker-compose.yml`. |
-| `bb.queue` | `bb.queue/` | RabbitMQ manager, job encode/decode, publish/consume helpers. | Job queue path implemented; encryption stubbed; `result`/`error` unused. |
+| `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports. | Jobs + tasks: `GET /version`, `GET /tasks`, `GET /tasks/{taskId}`, `GET /jobs`, `GET /jobs/{id}`, `POST /jobs`. |
+| `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Task/TaskStep/User reads; Job/JobResult/JobError create/get; Task/User CRUD still partial. |
+| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`. |
+| `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Resolves TaskSteps, runs commands over SSH to Kali, persists + publishes results/errors. |
+| `bb.kali` | `bb.kali/` | Kali Linux image with Metasploit and SSH. | Wired into `docker-compose.yml` and `docker-compose.dev.yml` (SSH on port 22 / host `2222`). |
+| `bb.queue` | `bb.queue/` | RabbitMQ manager, job encode/decode, publish/consume helpers. | Job/result/error publish helpers; AES-GCM encryption after zstd. |
 | `bb.queue.server` | `bb.queue.server/` | RabbitMQ 3.13 management Dockerfile. | Working. |
-| `bb.db.server` | `bb.db.server/` | MongoDB 7 Dockerfile + `init-mongo.js` seed data. | Working (seed is minimal). |
-| `bb.test` | `bb.test/` | MSTest unit tests for queue + DB tables. | Covers codec, JobManagement, RabbitMqManager, table reads. |
+| `bb.db.server` | `bb.db.server/` | MongoDB 7 Dockerfile + `init-mongo.js` seed data. | Seeds users/tasks/steps + empty job collections. |
+| `bb.test` | `bb.test/` | MSTest unit tests for queue + DB tables. | Codec, JobManagement, RabbitMqManager, tables, JobProcessor. |
 | `bb.engine` | `bb.engine/` | Leftover build artifacts only (no `.csproj` / source). | Abandoned; remove or revive intentionally. |
 
 Infrastructure compose files:
 
 | File | Use |
 |-|-|
-| `docker-compose.yml` | Full stack: Mongo, RabbitMQ, API, web, agent. |
-| `docker-compose.dev.yml` | Host-debug deps only: Mongo (`27017`) + RabbitMQ (`5672` / `15672`). |
+| `docker-compose.yml` | Full stack: Mongo, RabbitMQ, Kali, API, web, agent. |
+| `docker-compose.dev.yml` | Host-debug deps: Mongo (`27017`), RabbitMQ (`5672` / `15672`), Kali SSH (`2222`). |
 
 ## Key source files
 
 | Area | Files |
 |-|-|
-| Domain | `bb.domain/tasks/Task.cs`, `TaskStep.cs`, `EnvironmentalVariable.cs`; `bb.domain/queue-jobs/Job.cs`, `JobStep.cs`; `bb.domain/User.cs`; `bb.domain/queue/Queue.cs` |
-| Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`; `bb.db/Interfaces/IMongoDbBase.cs` |
-| Queue | `bb.queue/RabbitMqManager.cs`, `JobManagement.cs`, `JobMessageCodec.cs`, `JobDelivery.cs`, `setup.cs` |
-| API | `bb.api/Program.cs`; `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs` |
-| Agent | `bb.agent/Program.cs`, `JobProcessor.cs` |
+| Domain | `bb.domain/tasks/Task.cs`, `TaskStep.cs`, `EnvironmentalVariable.cs`; `bb.domain/queue-jobs/Job.cs`, `JobStatus.cs`, `JobStep.cs`, `JobResult.cs`, `JobError.cs`, `JobStepResult.cs`; `bb.domain/User.cs`; `bb.domain/queue/Queue.cs` |
+| Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`, `JobTable.cs`, `JobResultTable.cs`, `JobErrorTable.cs` |
+| Queue | `bb.queue/RabbitMqManager.cs`, `JobManagement.cs`, `ResultManagement.cs`, `ErrorManagement.cs`, `JobMessageCodec.cs`, `JobDelivery.cs`, `setup.cs` |
+| API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs`, `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs` |
+| Agent | `bb.agent/Program.cs`, `JobProcessor.cs`, `SshCommandExecutor.cs`, `ICommandExecutor.cs` |
 | Seed / infra | `bb.db.server/init-mongo.js`; `docker-compose.yml`; `docker-compose.dev.yml` |
-| Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs`, `RecordedMongoCollection.cs` |
+| Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs` |
 
 ## Domain Model (from source)
 
-Namespace: `bb.domain` (except `EnvironmentVariable` and `Queue`, which currently lack an explicit namespace — fix when touching those files).
+Namespace: `bb.domain`.
 
 ### Task (blueprint)
 
@@ -125,7 +125,7 @@ Source: `bb.domain/tasks/EnvironmentalVariable.cs` (filename spelling differs fr
 
 Source: `bb.domain/queue-jobs/Job.cs`
 
-Serialized as JSON, optionally zstd-compressed, then encrypted (encryption currently a no-op). Transit headers: `x-zstd-level`, `x-encrypted`.
+Serialized as JSON, optionally zstd-compressed, then AES-GCM encrypted. Transit headers: `x-zstd-level`, `x-encrypted`.
 
 | Field | Type | Notes |
 |-|-|-|
@@ -134,9 +134,10 @@ Serialized as JSON, optionally zstd-compressed, then encrypted (encryption curre
 | `CreatedAt` | `DateTime` | Creation timestamp. |
 | `TaskId` | `Guid` | Source task blueprint. |
 | `UserId` | `Guid` | Who kicked it off. |
+| `Status` | `JobStatus` | `Queued` / `Running` / `Succeeded` / `Failed` / `Cancelled`. Defaults to `Queued`. |
 | `Steps` | `List<JobStep>` | Concrete parameterized steps. |
 
-**Gap:** docs previously described a Job status field. The record has no `Status` yet.
+Mongo collection: `jobtable` (via `JobTable`).
 
 ### JobStep (parameterized execution step)
 
@@ -149,6 +150,16 @@ Source: `bb.domain/queue-jobs/JobStep.cs`
 | `StepNumber` | `int` | |
 | `TaskStepId` | `Guid` | Links back to the TaskStep template. |
 | `EnvironmentVariables` | `List<EnvironmentVariable>` | Runtime values for this execution. |
+
+### JobResult / JobStepResult / JobError
+
+Sources: `bb.domain/queue-jobs/JobResult.cs`, `JobStepResult.cs`, `JobError.cs`
+
+| Type | Key fields | Collection / queue |
+|-|-|-|
+| `JobResult` | `Id`, `JobId`, `CompletedAt`, `Status`, `Steps` | `jobresulttable` + `result` queue |
+| `JobStepResult` | `JobStepId`, `StepNumber`, `ExitCode`, `Stdout`, `Stderr`, `StartedAt`, `CompletedAt` | Embedded in `JobResult` |
+| `JobError` | `Id`, `JobId`, `FailedAt`, `Message`, `StackTrace?`, `StepNumber?` | `joberrortable` + `error` queue |
 
 ### User
 
@@ -185,8 +196,8 @@ Configured queues (`bb.queue/setup.cs`):
 | Queue | Purpose | Implemented? |
 |-|-|-|
 | `job` | Outbound work for agents (`JobManagement.JobQueueName`) | Publish + poll get/ack/nack |
-| `result` | Successful / completed job payloads back to API/DB | Declared only |
-| `error` | Failed job / crash payloads | Declared only |
+| `result` | Successful job payloads (`ResultManagement`) | Publish (+ optional get) |
+| `error` | Failed job payloads (`ErrorManagement`) | Publish (+ optional get) |
 
 Codec rules (`JobMessageCodec`):
 
@@ -198,7 +209,7 @@ Codec rules (`JobMessageCodec`):
 | `[30720, 204800)` | zstd level 3 |
 | `>= 204800` | zstd level 6 |
 
-Order must stay **serialize → compress → encrypt**. `Encrypt` / `Decrypt` are stubs (`Encrypted` header currently forced false on encode).
+Order must stay **serialize → compress → encrypt**. Encryption is **AES-256-GCM** (`nonce || ciphertext || tag`). Key from `BB_JOB_MESSAGE_KEY` (base64 32 bytes); falls back to the documented PoC development key when unset. `x-encrypted` is set `true` on encode. Legacy plaintext bodies still decode when `x-encrypted` is false.
 
 ### Agent concurrency model
 
@@ -207,10 +218,12 @@ Order must stay **serialize → compress → encrypt**. `Encrypt` / `Decrypt` ar
 Agent behavior today (`bb.agent/Program.cs`):
 
 1. Connect with `RABBITMQ_HOST` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` (defaults `localhost` / `guest` / `guest`).
-2. Ensure queues exist.
-3. Poll `GetNextJob()` every 1s when idle.
-4. Call `JobProcessor.ProcessJob` (logs only).
-5. Ack on success; Nack without requeue on failure.
+2. Connect to Kali over SSH (`KALI_HOST` / `KALI_PORT` / `KALI_USERNAME` / `KALI_PASSWORD`).
+3. Ensure queues exist.
+4. Poll `GetNextJob()` every 1s when idle.
+5. `JobProcessor` marks the job `Running`, resolves each `TaskStep`, applies env vars, executes `Command` on Kali via SSH.
+6. On success: persist `JobResult`, publish `result` queue, set status `Succeeded`, ack.
+7. On failure: persist `JobError`, publish `error` queue, set status `Failed`, ack (no requeue for this PoC).
 
 ## HTTP API (implemented)
 
@@ -221,24 +234,30 @@ Base app: Minimal APIs in `bb.api/Program.cs`. Dev OpenAPI + Swagger UI enabled 
 | `GET` | `/version` | Returns `1.0.0` |
 | `GET` | `/tasks` | All tasks via `TaskFactory` → `TaskTable.GetAll()` |
 | `GET` | `/tasks/{taskId}` | Single task or 404 |
+| `GET` | `/jobs` | All jobs via `JobFactory` → `JobTable.GetAll()` |
+| `GET` | `/jobs/{jobId}` | Job detail with latest `Result` and `Error`, or 404 |
+| `POST` | `/jobs` | Build job from task + optional step env overrides, persist, enqueue |
 
 Factories registered but not fully exposed: `UserFactory`, `TaskStepFactory`.  
-`RabbitMqManager` is registered and queues are ensured at startup; **no job-enqueue endpoint exists yet**.
+RabbitMQ host/credentials come from `RABBITMQ_HOST` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD`.
 
 HTTP scratch file: `bb.api/bb.api.http` (host default `http://localhost:5037`).
 
 ## Persistence
 
-Database name: `bbdb` (compose seed / `MongoService.DatabaseName`).  
-`MongoService` currently hardcodes `mongodb://localhost:27017` — compose sets `ConnectionString` env vars that the code does not read yet.
+Database name: `bbdb` (`MongoService.ResolveDatabaseName()`, override with `MONGODB_DATABASE`).  
+Connection string: `ConnectionString` or `MONGODB_CONNECTION_STRING`, default `mongodb://localhost:27017`.
 
 | Collection | Table class | Implemented | Missing |
 |-|-|-|-|
 | `usertable` | `UserTable` | `GetAll`, `GetByEmail` | `Create`, `Update`, `Delete`, `GetById` |
 | `tasktable` | `TaskTable` | `GetAll`, `GetById` | `Create`, `Update`, `Delete` |
 | `tasksteptable` | `TaskStepTable` | `GetAll`, `GetById` | `Create`, `Update`, `Delete` |
+| `jobtable` | `JobTable` | `Create`, `GetAll`, `GetById`, `Update`, `UpdateStatus`, `Delete` | — |
+| `jobresulttable` | `JobResultTable` | `Create`, `GetAll`, `GetById`, `GetByJobId`, `Update`, `Delete` | — |
+| `joberrortable` | `JobErrorTable` | `Create`, `GetAll`, `GetById`, `GetByJobId` | — |
 
-Seed data (`bb.db.server/init-mongo.js`): 3 sample users (no `id` field), 1 task (`5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22`), 1 task step (`2D87D33F-A7E6-4FB0-ABA0-61396C723284`).
+Seed data (`bb.db.server/init-mongo.js`): 3 sample users with `id` values, 1 smoke task (`5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22`), 1 task step with command `echo "blackbox-poc:$GREETING"`, empty job/result/error collections.
 
 Known interface debt:
 
@@ -255,10 +274,10 @@ Known interface debt:
 - Keep domain types in `bb.domain`; persistence in `bb.db`; transport in `bb.queue`; HTTP mapping in `bb.api` factories + `Program.cs` endpoints.
 - Prefer constructor DI already used by factories/tables.
 - Add or extend tests in `bb.test` for every new feature (MSTest + Moq patterns already present).
-- Internals are visible to `bb.test` from `bb.db` and `bb.queue`.
+- Internals are visible to `bb.test` from `bb.db`, `bb.queue`, and `bb.agent`.
 - Do not invent packages/licenses/reports schemas until domain records for them are added here.
 - When changing queue payloads, update codec tests and keep compress-then-encrypt order.
-- Local infra: `docker compose -f docker-compose.dev.yml up -d` then run API/agent/web from the host debugger.
+- Local infra: `docker compose -f docker-compose.dev.yml up -d` then run API/agent/web from the host debugger. For host agent → Kali use `KALI_HOST=localhost` and `KALI_PORT=2222`.
 - After finishing a backlog item, check it off in this file in the same change and document any new field, route, collection, or queue.
 
 ## Local run (quick)
@@ -281,17 +300,11 @@ dotnet test bb.test/bb.test.csproj
 | RabbitMQ AMQP | `localhost:5672` | published `5672` |
 | RabbitMQ UI | `http://localhost:15672` (`guest`/`guest`) | same |
 | MongoDB | `localhost:27017`, db `bbdb` | same |
+| Kali SSH | `localhost:2222` (`kaliuser`/`password`) | `bb-kali:22` |
 
-## Suggested first vertical slice
+## Suggested next vertical slice
 
-Ship end-to-end job flow before product extras:
-
-1. Domain: `Job.Status` + `JobResult` / `JobError`.
-2. DB: job (+ result) tables with Create/Get; fix `MongoService` config.
-3. API: `POST /jobs`, `GET /jobs`, `GET /jobs/{id}`; configurable RabbitMQ.
-4. Queue: result/error publish helpers; real encryption or an explicit “dev plaintext” flag.
-5. Agent: execute commands (even locally first), publish result/error, then integrate `bb.kali`.
-6. Tests for each layer; only then Blazor pages.
+P0 job pipeline is in place. Next useful slice is admin UI + remaining CRUD (P1/P2), then auth and scheduling.
 
 ## Todo — elements to create
 
@@ -299,15 +312,15 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 
 ### P0 — Make the job pipeline real
 
-- [ ] Add `Job.Status` (and related enums: queued / running / succeeded / failed / cancelled) to `bb.domain` and document it here.
-- [ ] Add domain types for `JobResult` / `JobError` (or equivalent) used on the `result` and `error` queues.
-- [ ] Implement real encryption in `JobMessageCodec.Encrypt` / `Decrypt` (keep compress → encrypt order; set `x-encrypted` correctly).
-- [ ] API: `POST /jobs` (create Job from Task + parameters, persist if needed, `JobManagement.AddJob`).
-- [ ] API: `GET /jobs`, `GET /jobs/{id}` with status/results.
-- [ ] Agent: expand `JobProcessor` to resolve each `JobStep`, apply env vars, and execute `TaskStep.Command`.
-- [ ] Agent: publish outcomes to `result` / `error` queues; ack only after successful handoff.
-- [ ] Wire agent execution against `bb.kali` (SSH, container exec, or sidecar). Add `bb.kali` to compose with healthchecks.
-- [ ] Persist job run state + results in Mongo (`jobtable` / `jobresulttable` or agreed names) with table classes + tests.
+- [x] Add `Job.Status` (and related enums: queued / running / succeeded / failed / cancelled) to `bb.domain` and document it here.
+- [x] Add domain types for `JobResult` / `JobError` (or equivalent) used on the `result` and `error` queues.
+- [x] Implement real encryption in `JobMessageCodec.Encrypt` / `Decrypt` (keep compress → encrypt order; set `x-encrypted` correctly).
+- [x] API: `POST /jobs` (create Job from Task + parameters, persist if needed, `JobManagement.AddJob`).
+- [x] API: `GET /jobs`, `GET /jobs/{id}` with status/results.
+- [x] Agent: expand `JobProcessor` to resolve each `JobStep`, apply env vars, and execute `TaskStep.Command`.
+- [x] Agent: publish outcomes to `result` / `error` queues; ack only after successful handoff.
+- [x] Wire agent execution against `bb.kali` (SSH). Add `bb.kali` to compose with healthchecks.
+- [x] Persist job run state + results in Mongo (`jobtable` / `jobresulttable` / `joberrortable`) with table classes + tests.
 
 ### P1 — Complete CRUD and API surface
 
@@ -315,11 +328,11 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 - [ ] Implement `UserTable.GetById`.
 - [ ] Fix `IMongoDbBase<T>` so `GetAll` returns `IReadOnlyList<T>` (or drop the broken explicit implementations).
 - [ ] Remove or replace unused `IMongoDbFactory` (`davek.dev.todo` namespace).
-- [ ] Make `MongoService` read `ConnectionString` / database name from configuration or env (compose already passes `ConnectionString`).
-- [ ] Make `bb.api` RabbitMQ host/credentials configurable (today hardcoded `localhost`/`guest`/`guest`).
+- [x] Make `MongoService` read `ConnectionString` / database name from configuration or env (compose already passes `ConnectionString`).
+- [x] Make `bb.api` RabbitMQ host/credentials configurable.
 - [ ] Expose TaskStep and User endpoints (`GET/POST/PUT/DELETE`) via existing factories.
-- [ ] Seed Guids for users in `init-mongo.js` to match `User.Id`.
-- [ ] Put `EnvironmentVariable` and `Queue` into `namespace bb.domain`.
+- [x] Seed Guids for users in `init-mongo.js` to match `User.Id`.
+- [x] Put `EnvironmentVariable` and `Queue` into `namespace bb.domain`.
 
 ### P2 — Admin website
 
@@ -345,7 +358,7 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 - [ ] Align `.continue/rules/readme.md` with real paths (`bb.db`, not `bb.api.db`).
 - [ ] AuthN/AuthZ for `bb.api` and `bb.web`.
 - [ ] Replace Kali image default credentials / lock down SSH for non-dev use.
-- [ ] Agent tests for `JobProcessor` once execution exists.
+- [x] Agent tests for `JobProcessor` once execution exists.
 - [ ] Integration tests for API + Mongo + RabbitMQ.
 - [ ] Observability: structured logging, correlation id from Job through agent results.
 
