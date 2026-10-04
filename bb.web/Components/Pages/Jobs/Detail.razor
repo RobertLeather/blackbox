@@ -37,9 +37,14 @@ else if (_detail?.Job is { } job)
         }
 
         <h2>Steps</h2>
-        <FluentDataGrid Items="@job.Steps.OrderBy(step => step.StepNumber).AsQueryable()" TGridItem="JobStep" GridTemplateColumns="1fr 2fr 3fr" Style="width:100%;">
+        <FluentDataGrid Items="@job.Steps.OrderBy(step => step.StepNumber).AsQueryable()" TGridItem="JobStep" GridTemplateColumns="0.5fr 2fr 2fr 3fr" Style="width:100%;">
             <PropertyColumn Title="#" Property="@(s => s!.StepNumber)" />
-            <PropertyColumn Title="Task step" Property="@(s => s!.TaskStepId)" />
+            <TemplateColumn Title="Title">
+                @(string.IsNullOrWhiteSpace(context.Title) ? context.TaskStepId.ToString() : context.Title)
+            </TemplateColumn>
+            <TemplateColumn Title="Description">
+                @context.Description
+            </TemplateColumn>
             <TemplateColumn Title="Env">
                 @(string.Join(", ", context.EnvironmentVariables.Select(v => $"{v.Name}={v.Value}")))
             </TemplateColumn>

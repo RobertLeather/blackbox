@@ -91,6 +91,9 @@ public class JobFactory
                     JobId = jobId,
                     StepNumber = step.StepNumber,
                     TaskStepId = step.TaskStepId,
+                    Title = step.Title,
+                    Description = step.Description,
+                    Command = step.Command,
                     EnvironmentVariables = env,
                 };
             }).ToList(),
@@ -99,6 +102,43 @@ public class JobFactory
         _jobs.Create(job);
         _jobManagement.AddJob(job);
         return job;
+    }
+
+    /// <summary>
+    /// Returns TaskStep projections without Command for job-create UI.
+    /// Command is still copied onto JobStep when Create runs.
+    /// </summary>
+    public IReadOnlyList<JobStepTemplate> GetStepTemplates(Guid taskId)
+    {
+        var task = _tasks.GetById(taskId);
+        if (task is null)
+        {
+            return [];
+        }
+
+        var templateSteps = _taskSteps.GetAll()
+            .Where(step => step.TaskId == taskId)
+            .OrderBy(step => step.StepNumber)
+            .ToList();
+
+        if (templateSteps.Count == 0 && task.Steps.Count > 0)
+        {
+            templateSteps = task.Steps.OrderBy(step => step.StepNumber).ToList();
+        }
+
+        return templateSteps
+            .Select(step => new JobStepTemplate
+            {
+                TaskStepId = step.TaskStepId,
+                TaskId = step.TaskId,
+                StepNumber = step.StepNumber,
+                Title = step.Title,
+                Description = step.Description,
+                EnvironmentVariables = step.EnvironmentVariables
+                    .Select(variable => new EnvironmentVariable { Name = variable.Name, Value = variable.Value })
+                    .ToList(),
+            })
+            .ToList();
     }
 
     private static List<EnvironmentVariable> MergeEnvironmentVariables(

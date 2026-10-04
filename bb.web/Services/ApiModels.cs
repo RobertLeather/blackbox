@@ -26,6 +26,19 @@ public sealed class CreateJobStepRequest
     public List<EnvironmentVariable> EnvironmentVariables { get; set; } = [];
 }
 
+/// <summary>
+/// TaskStep projection for job create: no Command field.
+/// </summary>
+public sealed class JobStepTemplate
+{
+    public required Guid TaskStepId { get; set; }
+    public required Guid TaskId { get; set; }
+    public required int StepNumber { get; set; }
+    public required string Title { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public List<EnvironmentVariable> EnvironmentVariables { get; set; } = [];
+}
+
 public sealed class ApiErrorResponse
 {
     public string? Error { get; set; }

@@ -22,6 +22,11 @@
 else
 {
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Style="max-width: 48rem;">
+        <p>
+            Choose a security screening <strong>Task</strong> (blueprint). Each TaskStep is copied into a JobStep
+            (including the command for the agent). Here you only set environment values — the command is not shown or editable.
+        </p>
+
         <label>
             Task
             <select class="form-select" @bind="_selectedTaskId" @bind:after="OnTaskChangedAsync">
@@ -46,14 +51,25 @@ else
 
         <FluentTextField @bind-Value="_jobName" Label="Job name (optional)" Style="width:100%;" />
 
-        @if (_selectedSteps.Count > 0)
+        @if (_loadingSteps)
         {
-            <h3>Step environment overrides</h3>
+            <p>Loading steps…</p>
+        }
+        else if (_selectedTaskId != Guid.Empty && _selectedSteps.Count == 0)
+        {
+            <p class="alert">This task has no steps. Add TaskSteps on the task editor before creating a job.</p>
+        }
+        else if (_selectedSteps.Count > 0)
+        {
+            <h3>Steps — set environment values</h3>
             @foreach (var step in _selectedSteps)
             {
                 <FluentCard Class="editor-card" @key="step.TaskStepId">
                     <strong>@step.StepNumber. @step.Title</strong>
-                    <p><code>@step.Command</code></p>
+                    @if (!string.IsNullOrWhiteSpace(step.Description))
+                    {
+                        <p>@step.Description</p>
+                    }
                     @for (var i = 0; i < step.EnvironmentVariables.Count; i++)
                     {
                         var env = step.EnvironmentVariables[i];
@@ -70,7 +86,7 @@ else
             }
         }
 
-        <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="CreateAsync">Enqueue job</FluentButton>
+        <FluentButton Appearance="Appearance.Accent" Disabled="@(_busy || _loadingSteps)" OnClick="CreateAsync">Enqueue job</FluentButton>
     </FluentStack>
 }
 
@@ -78,6 +94,7 @@ else
     [SupplyParameterFromQuery(Name = "taskId")] public Guid? TaskId { get; set; }
 
     private bool _loading = true;
+    private bool _loadingSteps;
     private bool _busy;
     private string? _error;
     private string? _jobName;
@@ -85,8 +102,7 @@ else
     private Guid _selectedUserId = Guid.Empty;
     private List<TaskModel> _tasks = [];
     private List<User> _users = [];
-    private List<TaskStep> _allSteps = [];
-    private List<TaskStep> _selectedSteps = [];
+    private List<JobStepTemplate> _selectedSteps = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -94,7 +110,6 @@ else
         {
             _tasks = (await Api.GetTasksAsync()).OrderBy(task => task.Title).ToList();
             _users = (await Api.GetUsersAsync()).OrderBy(user => user.Email).ToList();
-            _allSteps = (await Api.GetTaskStepsAsync()).ToList();
 
             if (TaskId is Guid taskId && taskId != Guid.Empty)
             {
@@ -112,32 +127,49 @@ else
         }
     }
 
-    private Task OnTaskChangedAsync()
+    private async Task OnTaskChangedAsync()
     {
-        _selectedSteps = _allSteps
-            .Where(step => step.TaskId == _selectedTaskId)
-            .OrderBy(step => step.StepNumber)
-            .Select(step => new TaskStep
-            {
-                TaskStepId = step.TaskStepId,
-                TaskId = step.TaskId,
-                StepNumber = step.StepNumber,
-                Title = step.Title,
-                Description = step.Description,
-                Command = step.Command,
-                EnvironmentVariables = step.EnvironmentVariables
-                    .Select(variable => new EnvironmentVariable { Name = variable.Name, Value = variable.Value })
-                    .ToList(),
-            })
-            .ToList();
+        _selectedSteps = [];
+        _error = null;
 
-        var task = _tasks.FirstOrDefault(item => item.TaskId == _selectedTaskId);
-        if (task is not null && string.IsNullOrWhiteSpace(_jobName))
+        if (_selectedTaskId == Guid.Empty)
         {
-            _jobName = task.Title;
+            return;
         }
 
-        return Task.CompletedTask;
+        _loadingSteps = true;
+        try
+        {
+            var templates = await Api.GetJobStepTemplatesAsync(_selectedTaskId);
+            _selectedSteps = templates
+                .OrderBy(step => step.StepNumber)
+                .Select(step => new JobStepTemplate
+                {
+                    TaskStepId = step.TaskStepId,
+                    TaskId = step.TaskId,
+                    StepNumber = step.StepNumber,
+                    Title = step.Title,
+                    Description = step.Description,
+                    EnvironmentVariables = step.EnvironmentVariables
+                        .Select(variable => new EnvironmentVariable { Name = variable.Name, Value = variable.Value })
+                        .ToList(),
+                })
+                .ToList();
+
+            var task = _tasks.FirstOrDefault(item => item.TaskId == _selectedTaskId);
+            if (task is not null && string.IsNullOrWhiteSpace(_jobName))
+            {
+                _jobName = task.Title;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loadingSteps = false;
+        }
     }
 
     private async Task CreateAsync()
@@ -145,6 +177,12 @@ else
         if (_selectedTaskId == Guid.Empty || _selectedUserId == Guid.Empty)
         {
             _error = "Select a task and an active user.";
+            return;
+        }
+
+        if (_selectedSteps.Count == 0)
+        {
+            _error = "The selected task has no steps to run.";
             return;
         }
 

@@ -4,7 +4,7 @@ This document is the working map for humans and coding agents. Prefer this file 
 
 ## Project Overview
 
-Black Boxes is an automated, distributed cybersecurity testing platform. An admin site and API define reusable security **Tasks**, enqueue **Jobs** onto RabbitMQ, and worker **agents** execute those jobs against targets using Kali Linux / Metasploit tooling. Results and failures are intended to flow back through dedicated queues into MongoDB for reporting.
+Black Boxes is an automated, distributed cybersecurity testing platform. An admin site and API define reusable security **Tasks** and **TaskSteps** (blueprints). Creating a **Job** copies those steps into **JobSteps** — title, description, `Command`, and environment defaults — then lets the user set environment values for that run. The job-create UI never shows or edits `Command`. Worker **agents** run each queued job's `JobStep.Command` over SSH to Kali. Results and failures flow back through RabbitMQ into MongoDB for reporting.
 
 Target framework for all .NET projects: **.NET 10**.
 
@@ -52,7 +52,7 @@ bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 | `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports, schedules. | Full CRUD for tasks/task-steps/users/packages/licenses/schedules; jobs `GET`/`POST`; report generate/download; crash ingest; `ScheduleMonitorService` enqueues due jobs. |
 | `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult/Package/License/Report/CrashReport/ScheduleTrigger; JobError create/get. |
 | `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Packages, Licenses, Reports, CrashReports, ScheduleTriggers, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`, `ReportFormat`, `ScheduleRecurrence`, `ScheduleDays`. |
-| `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Resolves TaskSteps, runs commands over SSH to Kali, persists + publishes results/errors, writes `CrashReport` on failure. |
+| `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Runs each `JobStep.Command` over SSH to Kali (no TaskStep lookup), persists + publishes results/errors, writes `CrashReport` on failure. |
 | `bb.kali` | `bb.kali/` | Kali Linux image with Metasploit and SSH. | Wired into `docker-compose.yml` and `docker-compose.dev.yml` (SSH on port 22 / host `2222`). |
 | `bb.queue` | `bb.queue/` | RabbitMQ manager, job encode/decode, publish/consume helpers. | Job/result/error publish helpers; AES-GCM encryption after zstd. |
 | `bb.queue.server` | `bb.queue.server/` | RabbitMQ 3.13 management Dockerfile. | Working. |
@@ -73,15 +73,31 @@ Infrastructure compose files (run with **Podman** in the development environment
 | Domain | `bb.domain/tasks/Task.cs`, `TaskStep.cs`, `EnvironmentalVariable.cs`; `bb.domain/queue-jobs/Job.cs`, `JobStatus.cs`, `JobStep.cs`, `JobResult.cs`, `JobError.cs`, `JobStepResult.cs`; `bb.domain/User.cs`; `bb.domain/ScheduleTrigger.cs`, `ScheduleRecurrence.cs`, `ScheduleDays.cs`; `bb.domain/queue/Queue.cs` |
 | Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`, `JobTable.cs`, `JobResultTable.cs`, `JobErrorTable.cs`, `ScheduleTriggerTable.cs` |
 | Queue | `bb.queue/RabbitMqManager.cs`, `JobManagement.cs`, `ResultManagement.cs`, `ErrorManagement.cs`, `JobMessageCodec.cs`, `JobDelivery.cs`, `setup.cs` |
-| API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs`, `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs`, `ScheduleTriggerFactory.cs`, `ScheduleCalculator.cs`, `ScheduleMonitorService.cs` |
+| API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs` (`JobStepTemplate`), `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs`, `ScheduleTriggerFactory.cs`, `ScheduleCalculator.cs`, `ScheduleMonitorService.cs` |
 | Web | `bb.web/Program.cs`; `Services/BlackBoxApiClient.cs`, `Services/ApiModels.cs`; pages under `Components/Pages/{Tasks,Jobs,Schedules,Users,Packages,Licenses,Reports,CrashReports}` |
 | Agent | `bb.agent/Program.cs`, `JobProcessor.cs`, `SshCommandExecutor.cs`, `ICommandExecutor.cs` |
 | Seed / infra | `bb.db.server/init-mongo.js`; `docker-compose.yml`; `docker-compose.dev.yml` |
-| Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs`, `ScheduleTriggerTableTests.cs`, `ScheduleCalculatorTests.cs`, `ScheduleTriggerFactoryTests.cs`, `ScheduleMonitorTests.cs` |
+| Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobFactoryTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs`, `ScheduleTriggerTableTests.cs`, `ScheduleCalculatorTests.cs`, `ScheduleTriggerFactoryTests.cs`, `ScheduleMonitorTests.cs` |
 
 ## Domain Model (from source)
 
 Namespace: `bb.domain`.
+
+### Task / TaskStep → Job / JobStep (blueprint vs run)
+
+**Task** and **TaskStep** are reusable blueprints. Example: Task "Test a WordPress site" with one TaskStep per security test (plugin enumeration, weak credential checks, and so on).
+
+**Job** and **JobStep** are a concrete run. Creating a job copies each TaskStep into a JobStep, then the user sets environment values for that run.
+
+| Concern | Rule |
+|-|-|
+| What is copied onto `JobStep` | `StepNumber`, `TaskStepId`, `Title`, `Description`, **`Command`**, and environment variable defaults |
+| What the user edits on `/jobs/new` | Environment variable **values** only (plus task/user/job name). Title and description are shown read-only. |
+| What `/jobs/new` must never show or accept | `Command` |
+| How job create loads steps | `GET /tasks/{taskId}/job-step-templates` — title, description, env defaults only (no `Command` in that response) |
+| Where `Command` is authored | Task editor (`/tasks/{id}`) on `TaskStep.Command` |
+| What the agent executes | `JobStep.Command` from the queued Job (snapshot). It does not re-read `TaskStep` at runtime. |
+| `POST /jobs` body | May send env overrides per `TaskStepId`. Must not send `Command`; `JobFactory` always copies `Command` from the TaskStep. |
 
 ### Task (blueprint)
 
@@ -90,13 +106,13 @@ Source: `bb.domain/tasks/Task.cs`
 | Field | Type | Notes |
 |-|-|-|
 | `TaskId` | `Guid` | Required. Unique task definition id. |
-| `Title` | `string` | Required. |
+| `Title` | `string` | Required. Example: "Test a WordPress site". |
 | `Description` | `string` | Defaults to empty. |
-| `Steps` | `List<TaskStep>` | Template steps for jobs created from this task. |
+| `Steps` | `List<TaskStep>` | Ordered security-test templates for jobs created from this task. |
 
 Mongo collection: `tasktable` (via `TaskTable`).
 
-### TaskStep (command template)
+### TaskStep (individual security-test template)
 
 Source: `bb.domain/tasks/TaskStep.cs`
 
@@ -105,10 +121,10 @@ Source: `bb.domain/tasks/TaskStep.cs`
 | `TaskStepId` | `Guid` | Required. |
 | `TaskId` | `Guid` | Parent task. |
 | `StepNumber` | `int` | Order within the task. |
-| `Title` | `string` | Required. |
+| `Title` | `string` | Required. User-facing name of the security test. |
 | `Description` | `string` | Defaults to empty. |
-| `Command` | `string` | Shell / tool command template. |
-| `EnvironmentVariables` | `List<EnvironmentVariable>` | Defaults / placeholders for the command. |
+| `Command` | `string` | Shell / tool command. Edited only on the task blueprint. Copied onto `JobStep.Command` when a job is created. |
+| `EnvironmentVariables` | `List<EnvironmentVariable>` | Defaults / placeholders; user sets values when creating a job. |
 
 Mongo collection: `tasksteptable` (via `TaskStepTable`).
 
@@ -125,7 +141,7 @@ Source: `bb.domain/tasks/EnvironmentalVariable.cs` (filename spelling differs fr
 
 Source: `bb.domain/queue-jobs/Job.cs`
 
-Serialized as JSON, optionally zstd-compressed, then AES-GCM encrypted. Transit headers: `x-zstd-level`, `x-encrypted`.
+A concrete run of a Task. Serialized as JSON, optionally zstd-compressed, then AES-GCM encrypted. Transit headers: `x-zstd-level`, `x-encrypted`.
 
 | Field | Type | Notes |
 |-|-|-|
@@ -135,21 +151,26 @@ Serialized as JSON, optionally zstd-compressed, then AES-GCM encrypted. Transit 
 | `TaskId` | `Guid` | Source task blueprint. |
 | `UserId` | `Guid` | Who kicked it off. |
 | `Status` | `JobStatus` | `Queued` / `Running` / `Succeeded` / `Failed` / `Cancelled`. Defaults to `Queued`. |
-| `Steps` | `List<JobStep>` | Concrete parameterized steps. |
+| `Steps` | `List<JobStep>` | Full copies of TaskSteps for this run (includes `Command` + runtime env values). |
 
 Mongo collection: `jobtable` (via `JobTable`).
 
-### JobStep (parameterized execution step)
+### JobStep (copied TaskStep with runtime parameters)
 
 Source: `bb.domain/queue-jobs/JobStep.cs`
 
+Snapshot of a TaskStep at job-create time. Includes `Command`. The agent runs this copy; later edits to the TaskStep blueprint do not change already-queued or stored JobSteps.
+
 | Field | Type | Notes |
 |-|-|-|
-| `Id` | `Guid` | |
+| `Id` | `Guid` | JobStep instance id. |
 | `JobId` | `Guid` | Parent job. |
-| `StepNumber` | `int` | |
-| `TaskStepId` | `Guid` | Links back to the TaskStep template. |
-| `EnvironmentVariables` | `List<EnvironmentVariable>` | Runtime values for this execution. |
+| `StepNumber` | `int` | Copied from TaskStep. |
+| `TaskStepId` | `Guid` | Source TaskStep id (traceability). |
+| `Title` | `string` | Copied from TaskStep; shown on job UI. |
+| `Description` | `string` | Copied from TaskStep; shown on job UI. |
+| `Command` | `string` | Copied from TaskStep; stored on the Job and executed by the agent; never shown or edited on `/jobs/new`. |
+| `EnvironmentVariables` | `List<EnvironmentVariable>` | Runtime values for this run (user may override defaults). |
 
 ### JobResult / JobStepResult / JobError
 
@@ -315,7 +336,7 @@ Agent behavior today (`bb.agent/Program.cs`):
 2. Connect to Kali over SSH (`KALI_HOST` / `KALI_PORT` / `KALI_USERNAME` / `KALI_PASSWORD`).
 3. Ensure queues exist.
 4. Poll `GetNextJob()` every 1s when idle.
-5. `JobProcessor` marks the job `Running`, resolves each `TaskStep`, applies env vars, executes `Command` on Kali via SSH.
+5. `JobProcessor` marks the job `Running`, applies each JobStep's env vars, executes `JobStep.Command` on Kali via SSH.
 6. On success: persist `JobResult`, publish `result` queue, set status `Succeeded`, ack.
 7. On failure: persist `JobError`, publish `error` queue, set status `Failed`, ack (no requeue for this PoC).
 
@@ -328,6 +349,7 @@ Base app: Minimal APIs in `bb.api/Program.cs`. Dev OpenAPI + Swagger UI enabled 
 | `GET` | `/version` | Returns `1.0.0` |
 | `GET` | `/tasks` | All tasks via `TaskFactory` → `TaskTable.GetAll()` |
 | `GET` | `/tasks/{taskId}` | Single task or 404 |
+| `GET` | `/tasks/{taskId}/job-step-templates` | Job-create projection only: title, description, env defaults. Omits `Command`. 404 if task missing. (Create still copies `Command` onto each JobStep server-side.) |
 | `POST` | `/tasks` | Create task (assigns `TaskId` when empty) |
 | `PUT` | `/tasks/{taskId}` | Replace task or 404 |
 | `DELETE` | `/tasks/{taskId}` | Delete task or 404 |
@@ -380,6 +402,8 @@ HTTP scratch file: `bb.api/bb.api.http` (host default `http://localhost:5037`).
 Database name: `bbdb` (`MongoService.ResolveDatabaseName()`, override with `MONGODB_DATABASE`).  
 Connection string: `ConnectionString` or `MONGODB_CONNECTION_STRING`, default `mongodb://localhost:27017`.
 
+`MongoService` maps domain `Id` properties to BSON element `id` (string Guids) and clears the default `_id` member for `User`, `Package`, `License`, `Report`, `CrashReport`, `ScheduleTrigger`, `Job`, `JobResult`, `JobError`, and `JobStep`, so unique indexes on `id` from `init-mongo.js` receive the Guid.
+
 | Collection | Table class | Implemented | Missing |
 |-|-|-|-|
 | `usertable` | `UserTable` | `Create`, `GetAll`, `GetById`, `GetByEmail`, `Update`, `Delete` | — |
@@ -406,10 +430,10 @@ Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` val
 |-|-|-|
 | `/` | Home | Counts from API + quick links |
 | `/tasks` | Task list | List tasks; open editor |
-| `/tasks/new`, `/tasks/{taskId}` | Task editor | Create/update/delete task; manage TaskSteps + env vars |
+| `/tasks/new`, `/tasks/{taskId}` | Task editor | Create/update/delete task; manage TaskSteps including `Command` + env vars |
 | `/jobs` | Job list | List jobs by created time |
-| `/jobs/new` | Create job | Pick task + active user, override step env, enqueue |
-| `/jobs/{jobId}` | Job detail | Status, steps, result stdout/stderr, error; auto-refresh while queued/running |
+| `/jobs/new` | Create job | Pick task + active user; load step templates without `Command`; user sets env values only; `POST /jobs` copies full TaskSteps (including `Command`) into JobSteps |
+| `/jobs/{jobId}` | Job detail | Status, steps (title/description/env; not `Command`), result stdout/stderr, error; auto-refresh while queued/running |
 | `/schedules` | Schedule | Month calendar with scheduled days highlighted; right-hand timeline of that day's jobs in time order; create Once/Daily/Weekly triggers |
 | `/packages` | Packages | List/create/activate/delete packages |
 | `/licenses` | Licenses | List/create/activate/delete licenses |
@@ -458,7 +482,7 @@ dotnet test bb.test/bb.test.csproj
 
 ## Suggested next vertical slice
 
-P0–P3 product models are in place (packages/licenses/reports/crash reports/scheduling). Next useful slice is MCP tooling (P4), then hardening/auth (P5) and target inventory.
+P0–P3 product models are in place (packages/licenses/reports/crash reports/scheduling/job-create blueprint UX). Remaining P3 item is target inventory. Next useful slice after that is MCP tooling (P4), then hardening/auth (P5).
 
 ## Todo — elements to create
 
@@ -471,7 +495,7 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 - [x] Implement real encryption in `JobMessageCodec.Encrypt` / `Decrypt` (keep compress → encrypt order; set `x-encrypted` correctly).
 - [x] API: `POST /jobs` (create Job from Task + parameters, persist if needed, `JobManagement.AddJob`).
 - [x] API: `GET /jobs`, `GET /jobs/{id}` with status/results.
-- [x] Agent: expand `JobProcessor` to resolve each `JobStep`, apply env vars, and execute `TaskStep.Command`.
+- [x] Agent: expand `JobProcessor` to apply each JobStep's env vars and execute `JobStep.Command` (copied from TaskStep at create).
 - [x] Agent: publish outcomes to `result` / `error` queues; ack only after successful handoff.
 - [x] Wire agent execution against `bb.kali` (SSH). Add `bb.kali` to compose with healthchecks.
 - [x] Persist job run state + results in Mongo (`jobtable` / `jobresulttable` / `joberrortable`) with table classes + tests.
@@ -504,6 +528,7 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 - [x] Reports generation/storage/download.
 - [x] Crash report intake from agents (`error` queue → API/DB → UI). — agent writes `CrashReport` on job failure; API ingest + UI list.
 - [x] Scheduling / daily automated runs (overview goal). — `ScheduleTrigger` + CRUD + API monitor enqueues due jobs; Schedule page calendar + timed list.
+- [x] Job create UX: Task/TaskStep blueprints copy into JobSteps including `Command`. Create UI (`job-step-templates` + `/jobs/new`) never shows/edits `Command`; user sets env values only. Agent executes stored `JobStep.Command`.
 - [ ] Target inventory (identified / self-identified hosts).
 
 ### P4 — MCP tooling for the development environment

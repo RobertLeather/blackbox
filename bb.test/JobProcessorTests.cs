@@ -16,20 +16,13 @@ public sealed class JobProcessorTests
         var taskStepId = Guid.NewGuid();
         var jobStepId = Guid.NewGuid();
         var jobId = Guid.NewGuid();
-        var taskStep = new TaskStep
-        {
-            TaskStepId = taskStepId,
-            TaskId = Guid.NewGuid(),
-            StepNumber = 1,
-            Title = "echo",
-            Command = "echo hi",
-        };
+        var taskId = Guid.NewGuid();
         var job = new Job
         {
             Id = jobId,
             Name = "processor-job",
             CreatedAt = DateTime.UtcNow,
-            TaskId = taskStep.TaskId,
+            TaskId = taskId,
             UserId = Guid.NewGuid(),
             Status = JobStatus.Queued,
             Steps =
@@ -40,12 +33,13 @@ public sealed class JobProcessorTests
                     JobId = jobId,
                     StepNumber = 1,
                     TaskStepId = taskStepId,
+                    Title = "echo",
+                    Command = "echo hi",
                     EnvironmentVariables = [new EnvironmentVariable { Name = "A", Value = "1" }],
                 },
             ],
         };
 
-        var taskSteps = new RecordedMongoCollection<TaskStep>([taskStep]);
         var jobs = CreateJobCollectionMock();
         var resultInserts = new List<JobResult>();
         var results = CreateInsertCollectionMock(resultInserts);
@@ -79,7 +73,6 @@ public sealed class JobProcessorTests
             .Returns(new CommandExecutionResult { ExitCode = 0, Stdout = "hi\n", Stderr = string.Empty });
 
         var processor = new JobProcessor(
-            new bb.db.TaskStepTable(taskSteps.Object),
             new bb.db.JobTable(jobs.Object),
             new bb.db.JobResultTable(results.Object),
             new bb.db.JobErrorTable(errors.Object),
@@ -105,20 +98,12 @@ public sealed class JobProcessorTests
     {
         var taskStepId = Guid.NewGuid();
         var jobId = Guid.NewGuid();
-        var taskStep = new TaskStep
-        {
-            TaskStepId = taskStepId,
-            TaskId = Guid.NewGuid(),
-            StepNumber = 1,
-            Title = "fail",
-            Command = "false",
-        };
         var job = new Job
         {
             Id = jobId,
             Name = "failing-job",
             CreatedAt = DateTime.UtcNow,
-            TaskId = taskStep.TaskId,
+            TaskId = Guid.NewGuid(),
             UserId = Guid.NewGuid(),
             Status = JobStatus.Queued,
             Steps =
@@ -129,11 +114,12 @@ public sealed class JobProcessorTests
                     JobId = jobId,
                     StepNumber = 1,
                     TaskStepId = taskStepId,
+                    Title = "fail",
+                    Command = "false",
                 },
             ],
         };
 
-        var taskSteps = new RecordedMongoCollection<TaskStep>([taskStep]);
         var jobs = CreateJobCollectionMock();
         var resultInserts = new List<JobResult>();
         var results = CreateInsertCollectionMock(resultInserts);
@@ -164,7 +150,6 @@ public sealed class JobProcessorTests
             .Returns(new CommandExecutionResult { ExitCode = 1, Stdout = string.Empty, Stderr = "nope" });
 
         var processor = new JobProcessor(
-            new bb.db.TaskStepTable(taskSteps.Object),
             new bb.db.JobTable(jobs.Object),
             new bb.db.JobResultTable(results.Object),
             new bb.db.JobErrorTable(errors.Object),

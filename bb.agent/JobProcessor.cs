@@ -5,7 +5,6 @@ namespace bb.agent;
 
 public class JobProcessor
 {
-    private readonly bb.db.TaskStepTable _taskSteps;
     private readonly bb.db.JobTable _jobs;
     private readonly bb.db.JobResultTable _results;
     private readonly bb.db.JobErrorTable _errors;
@@ -16,7 +15,6 @@ public class JobProcessor
     private readonly string _agentHost;
 
     public JobProcessor(
-        bb.db.TaskStepTable taskSteps,
         bb.db.JobTable jobs,
         bb.db.JobResultTable results,
         bb.db.JobErrorTable errors,
@@ -26,7 +24,6 @@ public class JobProcessor
         ICommandExecutor commandExecutor,
         string? agentHost = null)
     {
-        _taskSteps = taskSteps;
         _jobs = jobs;
         _results = results;
         _errors = errors;
@@ -54,14 +51,10 @@ public class JobProcessor
         {
             foreach (var step in job.Steps.OrderBy(step => step.StepNumber))
             {
-                var template = _taskSteps.GetById(step.TaskStepId)
-                    ?? throw new InvalidOperationException(
-                        $"Task step '{step.TaskStepId}' was not found for job '{job.Id}'.");
-
-                if (string.IsNullOrWhiteSpace(template.Command))
+                if (string.IsNullOrWhiteSpace(step.Command))
                 {
                     throw new InvalidOperationException(
-                        $"Task step '{template.TaskStepId}' has no command to execute.");
+                        $"Job step {step.StepNumber} (TaskStep '{step.TaskStepId}') has no command to execute.");
                 }
 
                 var environment = step.EnvironmentVariables
@@ -69,7 +62,7 @@ public class JobProcessor
                     .ToDictionary(group => group.Key, group => group.Last().Value, StringComparer.Ordinal);
 
                 var startedAt = DateTime.UtcNow;
-                var execution = _commandExecutor.Execute(template.Command, environment);
+                var execution = _commandExecutor.Execute(step.Command, environment);
                 var completedAt = DateTime.UtcNow;
 
                 stepResults.Add(new JobStepResult

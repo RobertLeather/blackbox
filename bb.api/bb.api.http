@@ -38,6 +38,11 @@ DELETE {{bb.api_HostAddress}}/tasks/5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22
 
 ###
 
+GET {{bb.api_HostAddress}}/tasks/5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22/job-step-templates
+Accept: application/json
+
+###
+
 GET {{bb.api_HostAddress}}/task-steps
 Accept: application/json
 

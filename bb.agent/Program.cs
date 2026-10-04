@@ -22,7 +22,6 @@ var resultManagement = new ResultManagement(rabbitMqManager, codec);
 var errorManagement = new ErrorManagement(rabbitMqManager, codec);
 
 var mongoService = new MongoService();
-var taskStepTable = new TaskStepTable(mongoService);
 var jobTable = new JobTable(mongoService);
 var jobResultTable = new JobResultTable(mongoService);
 var jobErrorTable = new JobErrorTable(mongoService);
@@ -33,7 +32,6 @@ using var commandExecutor = new SshCommandExecutor(kaliHost, kaliPort, kaliUsern
 Console.WriteLine("Connected to Kali SSH.");
 
 var processor = new JobProcessor(
-    taskStepTable,
     jobTable,
     jobResultTable,
     jobErrorTable,
