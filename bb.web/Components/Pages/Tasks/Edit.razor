@@ -29,6 +29,7 @@ else if (_task is not null)
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Style="max-width: 48rem;">
         <FluentTextField @bind-Value="_task.Title" Label="Title" Required="true" Style="width:100%;" />
         <FluentTextArea @bind-Value="_task.Description" Label="Description" Rows="3" Style="width:100%;" />
+        <FluentTextField @bind-Value="_task.Version" Label="Version (semver)" Style="width:100%;" />
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8">
             <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="SaveTaskAsync">Save task</FluentButton>
             @if (!_isNew)
@@ -120,6 +121,7 @@ else if (_task is not null)
                     TaskId = Guid.Empty,
                     Title = "",
                     Description = "",
+                    Version = "1.0.0",
                 };
             }
             else

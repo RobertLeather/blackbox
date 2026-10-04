@@ -1,0 +1,530 @@
+@page "/settings"
+@rendermode InteractiveServer
+@inject BlackBoxApiClient Api
+
+<PageTitle>Settings</PageTitle>
+
+<div class="page-header">
+    <h1>Settings</h1>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+@if (!string.IsNullOrWhiteSpace(_status))
+{
+    <div class="alert alert-success">@_status</div>
+}
+
+<section id="updates" style="margin-bottom: 2.5rem;">
+    <h2>Update</h2>
+    <p>
+        Prototype for downloading Task blueprints from a remote catalog (P6).
+        Each Task carries a semver <strong>Version</strong> used to keep local copies aligned with the feed.
+    </p>
+
+    <FluentCard Class="editor-card">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Style="max-width: 40rem;">
+            <FluentTextField @bind-Value="_catalogUrl" Label="Catalog URL" Style="width:100%;" />
+            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8" Wrap="true">
+                <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="CheckForUpdatesAsync">Check for updates</FluentButton>
+                <FluentButton Appearance="Appearance.Neutral" Disabled="@(_busy || _pendingUpdates.Count == 0)" OnClick="DownloadUpdatesAsync">Download updates</FluentButton>
+                <FluentButton Appearance="Appearance.Lightweight" Disabled="@_busy" OnClick="RefreshInstalledAsync">Refresh installed</FluentButton>
+            </FluentStack>
+            @if (!string.IsNullOrWhiteSpace(_updateNote))
+            {
+                <p class="alert">@_updateNote</p>
+            }
+        </FluentStack>
+    </FluentCard>
+
+    <h3 style="margin-top: 1.25rem;">Installed tasks</h3>
+    @if (_loadingTasks)
+    {
+        <p>Loading tasks…</p>
+    }
+    else if (_installedTasks.Count == 0)
+    {
+        <p>No local tasks yet.</p>
+    }
+    else
+    {
+        <FluentDataGrid Items="@_installedTasks.AsQueryable()" TGridItem="TaskModel" GridTemplateColumns="2fr 1fr 2fr" Style="width:100%;">
+            <PropertyColumn Title="Title" Property="@(t => t!.Title)" Sortable="true" />
+            <PropertyColumn Title="Version" Property="@(t => t!.Version)" Sortable="true" />
+            <PropertyColumn Title="Description" Property="@(t => t!.Description)" />
+        </FluentDataGrid>
+    }
+
+    @if (_pendingUpdates.Count > 0)
+    {
+        <h3 style="margin-top: 1.25rem;">Available updates (prototype)</h3>
+        <FluentDataGrid Items="@_pendingUpdates.AsQueryable()" TGridItem="CatalogUpdatePreview" GridTemplateColumns="2fr 1fr 1fr 2fr" Style="width:100%;">
+            <PropertyColumn Title="Title" Property="@(u => u!.Title)" />
+            <PropertyColumn Title="Installed" Property="@(u => u!.InstalledVersion)" />
+            <PropertyColumn Title="Catalog" Property="@(u => u!.CatalogVersion)" />
+            <PropertyColumn Title="Notes" Property="@(u => u!.Notes)" />
+        </FluentDataGrid>
+    }
+</section>
+
+<section id="users" style="margin-bottom: 2.5rem;">
+    <div class="page-header">
+        <h2>Users</h2>
+        <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="ToggleCreateUserForm">@(_showCreateUser ? "Cancel" : "New user")</FluentButton>
+    </div>
+
+    @if (_showCreateUser)
+    {
+        <FluentCard Class="editor-card">
+            <h3>New user</h3>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8" Style="max-width: 28rem;">
+                <FluentTextField @bind-Value="_newUser.FirstName" Label="First name" Style="width:100%;" />
+                <FluentTextField @bind-Value="_newUser.LastName" Label="Last name" Style="width:100%;" />
+                <FluentTextField @bind-Value="_newUser.Email" Label="Email" Style="width:100%;" />
+                <FluentCheckbox @bind-Value="_newUser.IsActive" Label="Active" />
+                <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="CreateUserAsync">Create user</FluentButton>
+            </FluentStack>
+        </FluentCard>
+    }
+
+    @if (_loadingUsers)
+    {
+        <p>Loading users…</p>
+    }
+    else if (_users.Count == 0)
+    {
+        <p>No users found.</p>
+    }
+    else
+    {
+        <FluentDataGrid Items="@_users.AsQueryable()" TGridItem="User" GridTemplateColumns="1fr 1fr 2fr 1fr 1fr" Style="width:100%;">
+            <PropertyColumn Title="First" Property="@(u => u!.FirstName)" Sortable="true" />
+            <PropertyColumn Title="Last" Property="@(u => u!.LastName)" Sortable="true" />
+            <PropertyColumn Title="Email" Property="@(u => u!.Email)" Sortable="true" />
+            <TemplateColumn Title="Active">
+                <FluentSwitch Value="@context.IsActive"
+                              ValueChanged="@(value => ToggleUserActiveAsync(context, value))"
+                              Disabled="@_busy" />
+            </TemplateColumn>
+            <PropertyColumn Title="Created" Property="@(u => u!.CreatedAt)" Format="u" />
+        </FluentDataGrid>
+    }
+</section>
+
+<section id="licenses">
+    <div class="page-header">
+        <h2>Licenses</h2>
+        <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="ToggleCreateLicenseForm">@(_showCreateLicense ? "Cancel" : "New license")</FluentButton>
+    </div>
+
+    @if (_showCreateLicense)
+    {
+        <FluentCard Class="editor-card">
+            <h3>New license</h3>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8" Style="max-width: 36rem;">
+                <FluentTextField @bind-Value="_newLicense.Key" Label="Key" Style="width:100%;" />
+                <FluentTextField @bind-Value="_newLicense.ProductName" Label="Product name" Style="width:100%;" />
+                <label>
+                    Package
+                    <select class="form-select" @bind="_selectedPackageId">
+                        <option value="@Guid.Empty">None</option>
+                        @foreach (var package in _packages.Where(item => item.IsActive))
+                        {
+                            <option value="@package.Id">@package.Name (@package.Version)</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    Assigned user
+                    <select class="form-select" @bind="_selectedUserId">
+                        <option value="@Guid.Empty">None</option>
+                        @foreach (var user in _users.Where(item => item.IsActive))
+                        {
+                            <option value="@user.Id">@user.Email</option>
+                        }
+                    </select>
+                </label>
+                <FluentCheckbox @bind-Value="_newLicense.IsActive" Label="Active" />
+                <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="CreateLicenseAsync">Create license</FluentButton>
+            </FluentStack>
+        </FluentCard>
+    }
+
+    @if (_loadingLicenses)
+    {
+        <p>Loading licenses…</p>
+    }
+    else if (_licenses.Count == 0)
+    {
+        <p>No licenses yet.</p>
+    }
+    else
+    {
+        <FluentDataGrid Items="@_licenses.AsQueryable()" TGridItem="License" GridTemplateColumns="1.5fr 1.5fr 1fr 1fr 1fr" Style="width:100%;">
+            <PropertyColumn Title="Key" Property="@(l => l!.Key)" Sortable="true" />
+            <PropertyColumn Title="Product" Property="@(l => l!.ProductName)" Sortable="true" />
+            <TemplateColumn Title="Package">
+                @PackageName(context.PackageId)
+            </TemplateColumn>
+            <TemplateColumn Title="Active">
+                <FluentSwitch Value="@context.IsActive"
+                              ValueChanged="@(value => ToggleLicenseActiveAsync(context, value))"
+                              Disabled="@_busy" />
+            </TemplateColumn>
+            <TemplateColumn Title="">
+                <FluentButton Appearance="Appearance.Outline" Disabled="@_busy" OnClick="@(() => DeleteLicenseAsync(context))">Delete</FluentButton>
+            </TemplateColumn>
+        </FluentDataGrid>
+    }
+</section>
+
+@code {
+    private bool _busy;
+    private bool _loadingTasks = true;
+    private bool _loadingUsers = true;
+    private bool _loadingLicenses = true;
+    private bool _showCreateUser;
+    private bool _showCreateLicense;
+    private string? _error;
+    private string? _status;
+    private string? _updateNote;
+    private string _catalogUrl = "https://catalog.example.com/blackbox/tasks";
+    private Guid _selectedPackageId = Guid.Empty;
+    private Guid _selectedUserId = Guid.Empty;
+    private List<TaskModel> _installedTasks = [];
+    private List<CatalogUpdatePreview> _pendingUpdates = [];
+    private List<License> _licenses = [];
+    private List<Package> _packages = [];
+    private List<User> _users = [];
+    private License _newLicense = CreateBlankLicense();
+    private User _newUser = CreateBlankUser();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(RefreshInstalledAsync(), LoadUsersAsync(), LoadLicensesAsync());
+    }
+
+    private async Task RefreshInstalledAsync()
+    {
+        _loadingTasks = true;
+        _error = null;
+        try
+        {
+            _installedTasks = (await Api.GetTasksAsync())
+                .OrderBy(task => task.Title)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loadingTasks = false;
+        }
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            await RefreshInstalledAsync();
+
+            // Prototype only: invent a plausible "newer" catalog row for the first installed task.
+            // Real P6 sync will fetch the remote feed and compare Version strings.
+            _pendingUpdates = [];
+            if (_installedTasks.Count == 0)
+            {
+                _pendingUpdates =
+                [
+                    new CatalogUpdatePreview
+                    {
+                        Title = "Smoke test task",
+                        InstalledVersion = "—",
+                        CatalogVersion = "1.0.0",
+                        Notes = "Would download new task from catalog (prototype).",
+                    },
+                ];
+            }
+            else
+            {
+                foreach (var task in _installedTasks.Take(3))
+                {
+                    _pendingUpdates.Add(new CatalogUpdatePreview
+                    {
+                        Title = task.Title,
+                        InstalledVersion = string.IsNullOrWhiteSpace(task.Version) ? "1.0.0" : task.Version,
+                        CatalogVersion = BumpPatch(string.IsNullOrWhiteSpace(task.Version) ? "1.0.0" : task.Version),
+                        Notes = "Newer catalog version detected (prototype).",
+                    });
+                }
+            }
+
+            _updateNote = $"Checked {_catalogUrl}. Showing prototype results — remote sync is not implemented yet (P6).";
+            _status = $"Found {_pendingUpdates.Count} prototype update(s).";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DownloadUpdatesAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            // Prototype: do not mutate Mongo. Confirm the intended flow only.
+            _updateNote =
+                $"Would download {_pendingUpdates.Count} task definition(s) from {_catalogUrl} and upsert by TaskId + Version. Not applied (prototype).";
+            _status = "Download prototype complete — no local tasks were changed.";
+            _pendingUpdates = [];
+            await RefreshInstalledAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        _loadingUsers = true;
+        try
+        {
+            _users = (await Api.GetUsersAsync()).OrderBy(user => user.Email).ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loadingUsers = false;
+        }
+    }
+
+    private async Task LoadLicensesAsync()
+    {
+        _loadingLicenses = true;
+        try
+        {
+            _licenses = (await Api.GetLicensesAsync()).OrderBy(license => license.Key).ToList();
+            _packages = (await Api.GetPackagesAsync()).ToList();
+            if (_users.Count == 0)
+            {
+                _users = (await Api.GetUsersAsync()).OrderBy(user => user.Email).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loadingLicenses = false;
+        }
+    }
+
+    private string PackageName(Guid? packageId)
+    {
+        if (packageId is null)
+        {
+            return "—";
+        }
+
+        return _packages.FirstOrDefault(package => package.Id == packageId)?.Name ?? packageId.Value.ToString();
+    }
+
+    private void ToggleCreateUserForm()
+    {
+        _showCreateUser = !_showCreateUser;
+        _newUser = CreateBlankUser();
+        _error = null;
+        _status = null;
+    }
+
+    private async Task CreateUserAsync()
+    {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            await Api.CreateUserAsync(_newUser);
+            _showCreateUser = false;
+            _newUser = CreateBlankUser();
+            _status = "User created.";
+            await LoadUsersAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ToggleUserActiveAsync(User user, bool isActive)
+    {
+        if (user.IsActive == isActive)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _status = null;
+        var previous = user.IsActive;
+        user.IsActive = isActive;
+        try
+        {
+            await Api.UpdateUserAsync(user.Id, user);
+            _status = isActive ? $"Activated {user.Email}." : $"Deactivated {user.Email}.";
+        }
+        catch (Exception ex)
+        {
+            user.IsActive = previous;
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ToggleCreateLicenseForm()
+    {
+        _showCreateLicense = !_showCreateLicense;
+        _newLicense = CreateBlankLicense();
+        _selectedPackageId = Guid.Empty;
+        _selectedUserId = Guid.Empty;
+        _error = null;
+        _status = null;
+    }
+
+    private async Task CreateLicenseAsync()
+    {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try
+        {
+            _newLicense.PackageId = _selectedPackageId == Guid.Empty ? null : _selectedPackageId;
+            _newLicense.AssignedUserId = _selectedUserId == Guid.Empty ? null : _selectedUserId;
+            await Api.CreateLicenseAsync(_newLicense);
+            _showCreateLicense = false;
+            _newLicense = CreateBlankLicense();
+            _status = "License created.";
+            await LoadLicensesAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ToggleLicenseActiveAsync(License license, bool isActive)
+    {
+        if (license.IsActive == isActive)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        var previous = license.IsActive;
+        license.IsActive = isActive;
+        try
+        {
+            await Api.UpdateLicenseAsync(license.Id, license);
+            _status = isActive ? $"Activated {license.Key}." : $"Deactivated {license.Key}.";
+        }
+        catch (Exception ex)
+        {
+            license.IsActive = previous;
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteLicenseAsync(License license)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.DeleteLicenseAsync(license.Id);
+            _status = $"Deleted {license.Key}.";
+            await LoadLicensesAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static License CreateBlankLicense() => new()
+    {
+        Id = Guid.Empty,
+        Key = "",
+        ProductName = "",
+        IsActive = true,
+    };
+
+    private static User CreateBlankUser() => new()
+    {
+        Id = Guid.Empty,
+        FirstName = "",
+        LastName = "",
+        Email = "",
+        IsActive = true,
+    };
+
+    private static string BumpPatch(string version)
+    {
+        var parts = version.Split('.');
+        if (parts.Length >= 3 && int.TryParse(parts[2], out var patch))
+        {
+            parts[2] = (patch + 1).ToString();
+            return string.Join('.', parts.Take(3));
+        }
+
+        return version + ".1";
+    }
+
+    private sealed class CatalogUpdatePreview
+    {
+        public string Title { get; set; } = "";
+        public string InstalledVersion { get; set; } = "";
+        public string CatalogVersion { get; set; } = "";
+        public string Notes { get; set; } = "";
+    }
+}

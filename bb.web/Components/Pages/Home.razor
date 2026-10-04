@@ -5,7 +5,7 @@
 <PageTitle>Black Boxes</PageTitle>
 
 <h1>Black Boxes</h1>
-<p>Admin console for security tasks, jobs, and users.</p>
+<p>Admin console for jobs and reports.</p>
 
 @if (!string.IsNullOrWhiteSpace(_error))
 {
@@ -19,25 +19,20 @@ else
 {
     <FluentStack Orientation="Orientation.Horizontal" Wrap="true" HorizontalGap="16" VerticalGap="16">
         <FluentCard Class="summary-card">
-            <h3>Tasks</h3>
-            <p class="summary-count">@_taskCount</p>
-            <FluentAnchor Href="tasks" Appearance="Appearance.Accent">Manage tasks</FluentAnchor>
-        </FluentCard>
-        <FluentCard Class="summary-card">
             <h3>Jobs</h3>
             <p class="summary-count">@_jobCount</p>
             <FluentAnchor Href="jobs" Appearance="Appearance.Accent">Monitor jobs</FluentAnchor>
         </FluentCard>
         <FluentCard Class="summary-card">
-            <h3>Users</h3>
-            <p class="summary-count">@_userCount</p>
-            <FluentAnchor Href="users" Appearance="Appearance.Accent">Manage users</FluentAnchor>
+            <h3>Reports</h3>
+            <p class="summary-count">@_reportCount</p>
+            <FluentAnchor Href="reports" Appearance="Appearance.Accent">View reports</FluentAnchor>
         </FluentCard>
     </FluentStack>
 
     <div class="page-actions" style="margin-top: 1.5rem;">
         <FluentButton Appearance="Appearance.Accent" OnClick="@(() => Nav.NavigateTo("jobs/new"))">Create job</FluentButton>
-        <FluentButton Appearance="Appearance.Neutral" OnClick="@(() => Nav.NavigateTo("tasks/new"))">New task</FluentButton>
+        <FluentButton Appearance="Appearance.Neutral" OnClick="@(() => Nav.NavigateTo("reports"))">Open reports</FluentButton>
     </div>
 }
 
@@ -46,20 +41,17 @@ else
 
     private bool _loading = true;
     private string? _error;
-    private int _taskCount;
     private int _jobCount;
-    private int _userCount;
+    private int _reportCount;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            var tasks = await Api.GetTasksAsync();
             var jobs = await Api.GetJobsAsync();
-            var users = await Api.GetUsersAsync();
-            _taskCount = tasks.Count;
+            var reports = await Api.GetReportsAsync();
             _jobCount = jobs.Count;
-            _userCount = users.Count;
+            _reportCount = reports.Count;
         }
         catch (Exception ex)
         {

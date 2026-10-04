@@ -45,11 +45,14 @@ appDb.tasktable.insertMany([
   {
     taskId: '5fceeff4-a1c1-4b8c-810f-2affc95bfc22',
     title: 'Smoke test task',
-    description: 'Runs a harmless command on Kali for the PoC pipeline.'
+    description: 'Runs a harmless command on Kali for the PoC pipeline.',
+    version: '1.0.0'
   }
 ]);
 
+// One working copy per TaskId; Version is updated in place when the catalog syncs a newer blueprint.
 appDb.tasktable.createIndex({ taskId: 1 }, { unique: true });
+appDb.tasktable.createIndex({ version: 1 });
 
 // Drop and recreate the tasksteptable collection
 appDb.tasksteptable.drop();

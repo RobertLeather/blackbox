@@ -24,9 +24,10 @@ else if (_tasks.Count == 0)
 }
 else
 {
-    <FluentDataGrid Items="@_tasks.AsQueryable()" TGridItem="TaskModel" GridTemplateColumns="2fr 3fr 1fr" Style="width:100%;">
+    <FluentDataGrid Items="@_tasks.AsQueryable()" TGridItem="TaskModel" GridTemplateColumns="2fr 3fr 1fr 1fr" Style="width:100%;">
         <PropertyColumn Title="Title" Property="@(t => t!.Title)" Sortable="true" />
         <PropertyColumn Title="Description" Property="@(t => t!.Description)" />
+        <PropertyColumn Title="Version" Property="@(t => t!.Version)" Sortable="true" />
         <TemplateColumn Title="">
             <FluentButton Appearance="Appearance.Lightweight" OnClick="@(() => Nav.NavigateTo($"tasks/{context.TaskId}"))">Open</FluentButton>
         </TemplateColumn>

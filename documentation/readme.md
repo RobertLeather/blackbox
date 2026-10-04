@@ -48,7 +48,7 @@ bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 
 | Project | Path | Role | Status |
 |-|-|-|-|
-| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Schedule / Users / Packages / Licenses / Reports / Crash reports + `BlackBoxApiClient` via `ApiUrl`. |
+| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Schedule / Packages / Reports / Crash reports / Settings (Update + Users + Licenses) + `BlackBoxApiClient` via `ApiUrl`. |
 | `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports, schedules. | Full CRUD for tasks/task-steps/users/packages/licenses/schedules; jobs `GET`/`POST`; report generate/download; crash ingest; `ScheduleMonitorService` enqueues due jobs. |
 | `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult/Package/License/Report/CrashReport/ScheduleTrigger; JobError create/get. |
 | `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Packages, Licenses, Reports, CrashReports, ScheduleTriggers, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`, `ReportFormat`, `ScheduleRecurrence`, `ScheduleDays`. |
@@ -74,7 +74,7 @@ Infrastructure compose files (run with **Podman** in the development environment
 | Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`, `JobTable.cs`, `JobResultTable.cs`, `JobErrorTable.cs`, `ScheduleTriggerTable.cs` |
 | Queue | `bb.queue/RabbitMqManager.cs`, `JobManagement.cs`, `ResultManagement.cs`, `ErrorManagement.cs`, `JobMessageCodec.cs`, `JobDelivery.cs`, `setup.cs` |
 | API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs` (`JobStepTemplate`), `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs`, `ScheduleTriggerFactory.cs`, `ScheduleCalculator.cs`, `ScheduleMonitorService.cs` |
-| Web | `bb.web/Program.cs`; `Services/BlackBoxApiClient.cs`, `Services/ApiModels.cs`; pages under `Components/Pages/{Tasks,Jobs,Schedules,Users,Packages,Licenses,Reports,CrashReports}` |
+| Web | `bb.web/Program.cs`; `Services/BlackBoxApiClient.cs`, `Services/ApiModels.cs`; pages under `Components/Pages/{Tasks,Jobs,Schedules,Packages,Reports,CrashReports,Settings}` (`Users`/`Licenses` redirect into Settings) |
 | Agent | `bb.agent/Program.cs`, `JobProcessor.cs`, `SshCommandExecutor.cs`, `ICommandExecutor.cs` |
 | Seed / infra | `bb.db.server/init-mongo.js`; `docker-compose.yml`; `docker-compose.dev.yml` |
 | Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobFactoryTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs`, `ScheduleTriggerTableTests.cs`, `ScheduleCalculatorTests.cs`, `ScheduleTriggerFactoryTests.cs`, `ScheduleMonitorTests.cs` |
@@ -87,6 +87,10 @@ Namespace: `bb.domain`.
 
 **Task** and **TaskStep** are reusable blueprints. Example: Task "Test a WordPress site" with one TaskStep per security test (plugin enumeration, weak credential checks, and so on).
 
+**Today:** blueprints are stored locally in Mongo (`tasktable` / `tasksteptable`) and edited in the admin Task UI.
+
+**Future plan:** Tasks and TaskSteps will be **downloaded and updated from the internet** (a remote catalog / feed). Local Mongo remains the working copy the API and job-create flow use. A sync step will pull new and updated blueprints into those collections. Already-created Jobs keep their JobStep snapshots (including `Command`); catalog updates change future jobs only. See backlog **P6**.
+
 **Job** and **JobStep** are a concrete run. Creating a job copies each TaskStep into a JobStep, then the user sets environment values for that run.
 
 | Concern | Rule |
@@ -95,7 +99,8 @@ Namespace: `bb.domain`.
 | What the user edits on `/jobs/new` | Environment variable **values** only (plus task/user/job name). Title and description are shown read-only. |
 | What `/jobs/new` must never show or accept | `Command` |
 | How job create loads steps | `GET /tasks/{taskId}/job-step-templates` — title, description, env defaults only (no `Command` in that response) |
-| Where `Command` is authored | Task editor (`/tasks/{id}`) on `TaskStep.Command` |
+| Where `Command` is authored today | Task editor (`/tasks/{id}`) on `TaskStep.Command` (local blueprint) |
+| Where blueprints will come from later | Remote internet catalog; sync downloads/updates Task + TaskStep records locally (P6) |
 | What the agent executes | `JobStep.Command` from the queued Job (snapshot). It does not re-read `TaskStep` at runtime. |
 | `POST /jobs` body | May send env overrides per `TaskStepId`. Must not send `Command`; `JobFactory` always copies `Command` from the TaskStep. |
 
@@ -103,14 +108,17 @@ Namespace: `bb.domain`.
 
 Source: `bb.domain/tasks/Task.cs`
 
+Local reusable screening workflow. Today created/edited in admin UI; later also downloaded/updated from a remote internet catalog (P6).
+
 | Field | Type | Notes |
 |-|-|-|
-| `TaskId` | `Guid` | Required. Unique task definition id. |
+| `TaskId` | `Guid` | Required. Unique task definition id. One working copy per id in Mongo. |
 | `Title` | `string` | Required. Example: "Test a WordPress site". |
 | `Description` | `string` | Defaults to empty. |
+| `Version` | `string` | Semver catalog version (default `1.0.0`). Used for download integrity: compare local vs remote before updating the working copy. Normalized to `1.0.0` on create/update/read when blank or missing in Mongo. |
 | `Steps` | `List<TaskStep>` | Ordered security-test templates for jobs created from this task. |
 
-Mongo collection: `tasktable` (via `TaskTable`).
+Mongo collection: `tasktable` (via `TaskTable`). Indexes: unique `taskId`, non-unique `version`. Queries: `GetAll`, `GetById`, `GetByIdAndVersion`, `GetByVersion` (version lookups normalize blank/missing to `1.0.0` then compare in process so legacy rows still match). Local working copy; catalog sync (P6) updates `Version` in place when a newer blueprint is applied.
 
 ### TaskStep (individual security-test template)
 
@@ -123,10 +131,10 @@ Source: `bb.domain/tasks/TaskStep.cs`
 | `StepNumber` | `int` | Order within the task. |
 | `Title` | `string` | Required. User-facing name of the security test. |
 | `Description` | `string` | Defaults to empty. |
-| `Command` | `string` | Shell / tool command. Edited only on the task blueprint. Copied onto `JobStep.Command` when a job is created. |
+| `Command` | `string` | Shell / tool command on the blueprint. Copied onto `JobStep.Command` when a job is created. Today edited locally; later supplied/updated via remote catalog sync (P6). |
 | `EnvironmentVariables` | `List<EnvironmentVariable>` | Defaults / placeholders; user sets values when creating a job. |
 
-Mongo collection: `tasksteptable` (via `TaskStepTable`).
+Mongo collection: `tasksteptable` (via `TaskStepTable`). Local working copy today; future sync from an internet catalog (P6) will create/update rows here.
 
 ### EnvironmentVariable
 
@@ -347,11 +355,13 @@ Base app: Minimal APIs in `bb.api/Program.cs`. Dev OpenAPI + Swagger UI enabled 
 | Method | Route | Behavior |
 |-|-|-|
 | `GET` | `/version` | Returns `1.0.0` |
-| `GET` | `/tasks` | All tasks via `TaskFactory` → `TaskTable.GetAll()` |
+| `GET` | `/tasks` | All tasks via `TaskFactory` → `TaskTable.GetAll()` (includes `Version`) |
 | `GET` | `/tasks/{taskId}` | Single task or 404 |
+| `GET` | `/tasks/{taskId}/versions/{version}` | Task by id **and** exact catalog `Version`, or 404 (integrity lookup) |
+| `GET` | `/tasks/by-version/{version}` | All local tasks with that `Version` |
 | `GET` | `/tasks/{taskId}/job-step-templates` | Job-create projection only: title, description, env defaults. Omits `Command`. 404 if task missing. (Create still copies `Command` onto each JobStep server-side.) |
-| `POST` | `/tasks` | Create task (assigns `TaskId` when empty) |
-| `PUT` | `/tasks/{taskId}` | Replace task or 404 |
+| `POST` | `/tasks` | Create task (assigns `TaskId` when empty; defaults `Version` to `1.0.0` when blank) |
+| `PUT` | `/tasks/{taskId}` | Replace task or 404 (normalizes blank `Version`) |
 | `DELETE` | `/tasks/{taskId}` | Delete task or 404 |
 | `GET` | `/task-steps` | All task steps via `TaskStepFactory` |
 | `GET` | `/task-steps/{taskStepId}` | Single task step or 404 |
@@ -407,7 +417,7 @@ Connection string: `ConnectionString` or `MONGODB_CONNECTION_STRING`, default `m
 | Collection | Table class | Implemented | Missing |
 |-|-|-|-|
 | `usertable` | `UserTable` | `Create`, `GetAll`, `GetById`, `GetByEmail`, `Update`, `Delete` | — |
-| `tasktable` | `TaskTable` | `Create`, `GetAll`, `GetById`, `Update`, `Delete` | — |
+| `tasktable` | `TaskTable` | `Create`, `GetAll`, `GetById`, `GetByIdAndVersion`, `GetByVersion`, `Update`, `Delete` | unique `taskId`; index `version` |
 | `tasksteptable` | `TaskStepTable` | `Create`, `GetAll`, `GetById`, `Update`, `Delete` | — |
 | `jobtable` | `JobTable` | `Create`, `GetAll`, `GetById`, `Update`, `UpdateStatus`, `Delete` | — |
 | `jobresulttable` | `JobResultTable` | `Create`, `GetAll`, `GetById`, `GetByJobId`, `Update`, `Delete` | — |
@@ -424,23 +434,24 @@ Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` val
 
 ## Web UI
 
-`bb.web` is a Fluent UI Blazor Server admin app. Theme switcher remains. Nav: Home, Tasks, Jobs, Schedule, Packages, Licenses, Reports, Crash reports, Users.
+`bb.web` is a Fluent UI Blazor Server admin app. Theme switcher remains. Nav: Home, Tasks, Jobs, Schedule, Packages, Reports, Crash reports, Settings.
 
 | Route | Page | Behavior |
 |-|-|-|
-| `/` | Home | Counts from API + quick links |
-| `/tasks` | Task list | List tasks; open editor |
-| `/tasks/new`, `/tasks/{taskId}` | Task editor | Create/update/delete task; manage TaskSteps including `Command` + env vars |
+| `/` | Home | Job and report counts + quick links (Create job, Open reports) |
+| `/tasks` | Task list | List tasks with `Version`; open editor |
+| `/tasks/new`, `/tasks/{taskId}` | Task editor | Create/update/delete task (including `Version`); manage TaskSteps including `Command` + env vars |
 | `/jobs` | Job list | List jobs by created time |
 | `/jobs/new` | Create job | Pick task + active user; load step templates without `Command`; user sets env values only; `POST /jobs` copies full TaskSteps (including `Command`) into JobSteps |
 | `/jobs/{jobId}` | Job detail | Status, steps (title/description/env; not `Command`), result stdout/stderr, error; auto-refresh while queued/running |
 | `/schedules` | Schedule | Month calendar with scheduled days highlighted; right-hand timeline of that day's jobs in time order; create Once/Daily/Weekly triggers |
 | `/packages` | Packages | List/create/activate/delete packages |
-| `/licenses` | Licenses | List/create/activate/delete licenses |
+| `/settings` | Settings | **Update** panel (prototype catalog check/download using Task `Version`) + **Users** (create/list/activate) + **Licenses** (create/list/activate/delete) |
+| `/licenses` | (redirect) | Navigates to `/settings#licenses` |
+| `/users` | (redirect) | Navigates to `/settings#users` |
 | `/reports` | Reports | Generate from job; list/download/delete |
 | `/reports/{reportId}` | Report detail | Summary + full content |
 | `/crash-reports` | Crash reports | List agent/API crashes; manual ingest |
-| `/users` | Users | List users; create; activate/deactivate via switch |
 
 HTTP access goes through `bb.web.Services.BlackBoxApiClient` (`AddHttpClient`). Base URL from config/env `ApiUrl` (appsettings default `http://localhost:5037`; compose `http://bb-api:8080`). Project references `bb.domain` for shared records.
 
@@ -482,7 +493,7 @@ dotnet test bb.test/bb.test.csproj
 
 ## Suggested next vertical slice
 
-P0–P3 product models are in place (packages/licenses/reports/crash reports/scheduling/job-create blueprint UX). Remaining P3 item is target inventory. Next useful slice after that is MCP tooling (P4), then hardening/auth (P5).
+P0–P3 product models are in place (packages/licenses/reports/crash reports/scheduling/job-create blueprint UX). Remaining P3 item is target inventory. Next useful slices: MCP tooling (P4), hardening/auth (P5), then remote Task/TaskStep catalog download and update from the internet (P6).
 
 ## Todo — elements to create
 
@@ -518,7 +529,7 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 - [x] HTTP client to `bb.api` using `ApiUrl` (add to appsettings + compose).
 - [x] Pages: Task list/detail/editor (including TaskSteps + env vars).
 - [x] Pages: create Job from Task, monitor Job status, view results.
-- [x] Pages: Users (list/activate).
+- [x] Pages: Users (list/activate). — moved onto Settings (`/settings#users`); `/users` redirects.
 - [x] Pages: Reports (once report model exists).
 
 ### P3 — Product features named in the original overview
@@ -551,6 +562,20 @@ Configure open-source MCP servers in `~/.grok/config.toml` (or project `.grok/co
 - [x] Agent tests for `JobProcessor` once execution exists.
 - [ ] Integration tests for API + Mongo + RabbitMQ.
 - [ ] Observability: structured logging, correlation id from Job through agent results.
+
+### P6 — Remote Task / TaskStep catalog (future)
+
+Tasks and TaskSteps are local Mongo blueprints today. Plan: download and update them from the internet so screening workflows stay current without hand-editing every command. `Task.Version` (semver) is the integrity field for comparing local vs catalog copies.
+
+- [x] Add `Task.Version` (semver, default `1.0.0`) to domain, seed, table normalize-on-write, API create/update, list/editor UI, and version lookup queries (`GetByIdAndVersion`, `GetByVersion` + HTTP routes).
+- [x] Settings page Update panel prototype: catalog URL, list installed task versions, check/download buttons (no remote I/O yet; does not mutate Mongo).
+- [x] Move Licenses UI onto Settings; `/licenses` redirects to `/settings#licenses`.
+- [x] Move Users UI onto Settings; `/users` redirects to `/settings#users`.
+- [ ] Define remote catalog source (URL/feed) and package format for Task + TaskStep payloads (including `Command`, env defaults, and `Version`).
+- [ ] Sync service or API path to download new Tasks/TaskSteps and update existing local rows in `tasktable` / `tasksteptable` when catalog `Version` is newer.
+- [ ] Wire Settings Update panel to real sync; show sync status / last update.
+- [ ] Preserve job immutability: catalog updates must not rewrite `Command` (or other fields) on already-created JobSteps; only future jobs use the updated blueprints.
+- [ ] Document catalog auth, trust, and rollback (how to pin or revert a blueprint version) in this file when implemented.
 
 ## Working agreement
 

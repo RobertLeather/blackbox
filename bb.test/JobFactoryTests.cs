@@ -22,6 +22,7 @@ public sealed class JobFactoryTests
             TaskId = taskId,
             Title = "Test a WordPress site",
             Description = "Common WordPress screening",
+            Version = "1.0.0",
         };
         var step = new TaskStep
         {

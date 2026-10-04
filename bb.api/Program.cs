@@ -72,6 +72,18 @@ app.MapGet("/tasks/{taskId:guid}", (Guid taskId, bb.api.TaskFactory factory) =>
 })
 .WithName("GetTask");
 
+// Integrity lookup: task id + catalog version (used when comparing local vs downloaded blueprints).
+app.MapGet("/tasks/{taskId:guid}/versions/{version}", (Guid taskId, string version, bb.api.TaskFactory factory) =>
+{
+    var task = factory.GetByIdAndVersion(taskId, version);
+    return task is null ? Results.NotFound() : Results.Ok(task);
+})
+.WithName("GetTaskByVersion");
+
+app.MapGet("/tasks/by-version/{version}", (string version, bb.api.TaskFactory factory) =>
+    factory.GetByVersion(version))
+.WithName("GetTasksByVersion");
+
 app.MapPost("/tasks", (bb.domain.Task task, bb.api.TaskFactory factory) =>
 {
     try

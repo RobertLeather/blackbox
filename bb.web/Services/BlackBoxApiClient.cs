@@ -34,6 +34,12 @@ public sealed class BlackBoxApiClient
     public Task<TaskModel?> GetTaskAsync(Guid taskId, CancellationToken cancellationToken = default)
         => GetOrNullAsync<TaskModel>($"tasks/{taskId}", cancellationToken);
 
+    public Task<TaskModel?> GetTaskByVersionAsync(Guid taskId, string version, CancellationToken cancellationToken = default)
+        => GetOrNullAsync<TaskModel>($"tasks/{taskId}/versions/{Uri.EscapeDataString(version)}", cancellationToken);
+
+    public Task<IReadOnlyList<TaskModel>> GetTasksByVersionAsync(string version, CancellationToken cancellationToken = default)
+        => GetListAsync<TaskModel>($"tasks/by-version/{Uri.EscapeDataString(version)}", cancellationToken);
+
     public Task<TaskModel> CreateTaskAsync(TaskModel task, CancellationToken cancellationToken = default)
         => PostAsync<TaskModel, TaskModel>("tasks", task, cancellationToken);
 

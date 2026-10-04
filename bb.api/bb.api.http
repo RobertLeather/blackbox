@@ -10,6 +10,16 @@ Accept: application/json
 
 ###
 
+GET {{bb.api_HostAddress}}/tasks/5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22/versions/1.0.0
+Accept: application/json
+
+###
+
+GET {{bb.api_HostAddress}}/tasks/by-version/1.0.0
+Accept: application/json
+
+###
+
 POST {{bb.api_HostAddress}}/tasks
 Content-Type: application/json
 
@@ -17,6 +27,7 @@ Content-Type: application/json
   "taskId": "00000000-0000-0000-0000-000000000000",
   "title": "New task",
   "description": "Created via API",
+  "version": "1.0.0",
   "steps": []
 }
 
@@ -29,6 +40,7 @@ Content-Type: application/json
   "taskId": "5FCEEFF4-A1C1-4B8C-810F-2AFFC95BFC22",
   "title": "Updated smoke task",
   "description": "Updated via API",
+  "version": "1.0.1",
   "steps": []
 }
 
