@@ -1,6 +1,8 @@
 # Black Boxes — Agentic Development Guide
 
-This document is the working map for humans and coding agents. Prefer this file over assumptions when changing behavior. Expand it when you add a project, endpoint, collection, queue, or domain type.
+This document is the working map for humans and coding agents: projects, files, routes, collections, queues, and the live backlog. Prefer this file over assumptions when changing **how** the system is built. Expand it when you add a project, endpoint, collection, queue, or domain type.
+
+Product contract (what must be true, invariants, requirement IDs): [`requirements.md`](../requirements.md) at the repo root. Prefer that file for **what** to implement; prefer this file for **where** it lives today. Update both when a requirement's status changes.
 
 ## Project Overview
 
@@ -579,7 +581,8 @@ Tasks and TaskSteps are local Mongo blueprints today. Plan: download and update 
 
 ## Working agreement
 
-1. Read this file before scaffolding new projects or endpoints.
-2. After implementing a backlog item, mark it done here in the same change.
+1. Read `requirements.md` (contract) and this file (implementation map) before scaffolding new projects or endpoints.
+2. After implementing a backlog item, mark it done here and set the matching `REQ-*` status in `requirements.md` in the same change.
 3. When you add a domain field, collection, queue, or route, document it in the matching section above.
 4. Prefer small vertical slices (domain → db → api → test → optional UI) over large unfinished layers.
+5. Never violate `INV-*` invariants in `requirements.md` (blueprint vs snapshot, no Command on job-create, codec order, single-threaded agent).
