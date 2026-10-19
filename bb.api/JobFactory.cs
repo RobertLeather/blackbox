@@ -94,6 +94,8 @@ public class JobFactory
                     Title = step.Title,
                     Description = step.Description,
                     Command = step.Command,
+                    OnFailureAction = step.OnFailureAction,
+                    RequeueCount = step.RequeueCount,
                     EnvironmentVariables = env,
                 };
             }).ToList(),
@@ -106,7 +108,7 @@ public class JobFactory
 
     /// <summary>
     /// Returns TaskStep projections without Command for job-create UI.
-    /// Command is still copied onto JobStep when Create runs.
+    /// Includes on-failure policy. Command is still copied onto JobStep when Create runs.
     /// </summary>
     public IReadOnlyList<JobStepTemplate> GetStepTemplates(Guid taskId)
     {
@@ -134,6 +136,8 @@ public class JobFactory
                 StepNumber = step.StepNumber,
                 Title = step.Title,
                 Description = step.Description,
+                OnFailureAction = step.OnFailureAction,
+                RequeueCount = step.RequeueCount,
                 EnvironmentVariables = step.EnvironmentVariables
                     .Select(variable => new EnvironmentVariable { Name = variable.Name, Value = variable.Value })
                     .ToList(),

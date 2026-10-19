@@ -10,7 +10,6 @@ packages/
 
 # Ignore user-specific settings and caches
 .vs/
-.vscode/
 .idea/
 *.suo
 *.userosscache

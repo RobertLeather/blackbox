@@ -53,7 +53,7 @@ bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 | `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Schedule / Packages / Reports / Crash reports / Settings (Update + Users + Licenses) + `BlackBoxApiClient` via `ApiUrl`. |
 | `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports, schedules. | Full CRUD for tasks/task-steps/users/packages/licenses/schedules; jobs `GET`/`POST`; report generate/download; crash ingest; `ScheduleMonitorService` enqueues due jobs. |
 | `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult/Package/License/Report/CrashReport/ScheduleTrigger; JobError create/get. |
-| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Packages, Licenses, Reports, CrashReports, ScheduleTriggers, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`, `ReportFormat`, `ScheduleRecurrence`, `ScheduleDays`. |
+| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Packages, Licenses, Reports, CrashReports, ScheduleTriggers, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`, `OnFailureEnum`, `ReportFormat`, `ScheduleRecurrence`, `ScheduleDays`. |
 | `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Runs each `JobStep.Command` over SSH to Kali (no TaskStep lookup), persists + publishes results/errors, writes `CrashReport` on failure. |
 | `bb.kali` | `bb.kali/` | Kali Linux image with Metasploit and SSH. | Wired into `docker-compose.yml` and `docker-compose.dev.yml` (SSH on port 22 / host `2222`). |
 | `bb.queue` | `bb.queue/` | RabbitMQ manager, job encode/decode, publish/consume helpers. | Job/result/error publish helpers; AES-GCM encryption after zstd. |
@@ -72,14 +72,14 @@ Infrastructure compose files (run with **Podman** in the development environment
 
 | Area | Files |
 |-|-|
-| Domain | `bb.domain/tasks/Task.cs`, `TaskStep.cs`, `EnvironmentalVariable.cs`; `bb.domain/queue-jobs/Job.cs`, `JobStatus.cs`, `JobStep.cs`, `JobResult.cs`, `JobError.cs`, `JobStepResult.cs`; `bb.domain/User.cs`; `bb.domain/ScheduleTrigger.cs`, `ScheduleRecurrence.cs`, `ScheduleDays.cs`; `bb.domain/queue/Queue.cs` |
+| Domain | `bb.domain/tasks/Task.cs`, `TaskStep.cs`, `EnvironmentalVariable.cs`; `bb.domain/queue-jobs/Job.cs`, `JobStatus.cs`, `JobStep.cs`, `JobResult.cs`, `JobError.cs`, `JobStepResult.cs`; `bb.domain/User.cs`; `bb.domain/ScheduleTrigger.cs`, `ScheduleRecurrence.cs`, `ScheduleDays.cs`; `bb.domain/queue/Queue.cs`, `OnFailureEnum.cs`; `bb.domain/EnumExtensions.cs` |
 | Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`, `JobTable.cs`, `JobResultTable.cs`, `JobErrorTable.cs`, `ScheduleTriggerTable.cs` |
 | Queue | `bb.queue/RabbitMqManager.cs`, `JobManagement.cs`, `ResultManagement.cs`, `ErrorManagement.cs`, `JobMessageCodec.cs`, `JobDelivery.cs`, `setup.cs` |
 | API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs` (`JobStepTemplate`), `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs`, `ScheduleTriggerFactory.cs`, `ScheduleCalculator.cs`, `ScheduleMonitorService.cs` |
 | Web | `bb.web/Program.cs`; `Services/BlackBoxApiClient.cs`, `Services/ApiModels.cs`; pages under `Components/Pages/{Tasks,Jobs,Schedules,Packages,Reports,CrashReports,Settings}` (`Users`/`Licenses` redirect into Settings) |
 | Agent | `bb.agent/Program.cs`, `JobProcessor.cs`, `SshCommandExecutor.cs`, `ICommandExecutor.cs` |
 | Seed / infra | `bb.db.server/init-mongo.js`; `docker-compose.yml`; `docker-compose.dev.yml` |
-| Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobFactoryTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `UserTableTests.cs`, `ScheduleTriggerTableTests.cs`, `ScheduleCalculatorTests.cs`, `ScheduleTriggerFactoryTests.cs`, `ScheduleMonitorTests.cs` |
+| Tests | `bb.test/JobManagementTests.cs`, `JobMessageCodecTests.cs`, `JobProcessorTests.cs`, `JobFactoryTests.cs`, `JobTableTests.cs`, `RabbitMqManagerTests.cs`, `TaskTableTests.cs`, `TaskStepTableTests.cs`, `TaskStepFactoryTests.cs`, `EnumExtensionsTests.cs`, `UserTableTests.cs`, `ScheduleTriggerTableTests.cs`, `ScheduleCalculatorTests.cs`, `ScheduleTriggerFactoryTests.cs`, `ScheduleMonitorTests.cs` |
 
 ## Domain Model (from source)
 
@@ -97,10 +97,10 @@ Namespace: `bb.domain`.
 
 | Concern | Rule |
 |-|-|
-| What is copied onto `JobStep` | `StepNumber`, `TaskStepId`, `Title`, `Description`, **`Command`**, and environment variable defaults |
-| What the user edits on `/jobs/new` | Environment variable **values** only (plus task/user/job name). Title and description are shown read-only. |
+| What is copied onto `JobStep` | `StepNumber`, `TaskStepId`, `Title`, `Description`, **`Command`**, `OnFailureAction`, `RequeueCount`, and environment variable defaults |
+| What the user edits on `/jobs/new` | Environment variable **values** only (plus task/user/job name). Title, description, and on-failure policy are shown read-only. |
 | What `/jobs/new` must never show or accept | `Command` |
-| How job create loads steps | `GET /tasks/{taskId}/job-step-templates` — title, description, env defaults only (no `Command` in that response) |
+| How job create loads steps | `GET /tasks/{taskId}/job-step-templates` — title, description, on-failure policy, env defaults only (no `Command` in that response) |
 | Where `Command` is authored today | Task editor (`/tasks/{id}`) on `TaskStep.Command` (local blueprint) |
 | Where blueprints will come from later | Remote internet catalog; sync downloads/updates Task + TaskStep records locally (P6) |
 | What the agent executes | `JobStep.Command` from the queued Job (snapshot). It does not re-read `TaskStep` at runtime. |
@@ -134,9 +134,22 @@ Source: `bb.domain/tasks/TaskStep.cs`
 | `Title` | `string` | Required. User-facing name of the security test. |
 | `Description` | `string` | Defaults to empty. |
 | `Command` | `string` | Shell / tool command on the blueprint. Copied onto `JobStep.Command` when a job is created. Today edited locally; later supplied/updated via remote catalog sync (P6). |
+| `OnFailureAction` | `OnFailureEnum` | What to do when the step fails. Default `Stop`. Shown as a radio list using `EnumExtensions.GetDescription`. Copied onto `JobStep`. |
+| `RequeueCount` | `short` | Max requeues when `OnFailureAction` is `LimitedRequeue`. Default `0`. Must be &gt; 0 for `LimitedRequeue`. Copied onto `JobStep`. |
 | `EnvironmentVariables` | `List<EnvironmentVariable>` | Defaults / placeholders; user sets values when creating a job. |
 
 Mongo collection: `tasksteptable` (via `TaskStepTable`). Local working copy today; future sync from an internet catalog (P6) will create/update rows here.
+
+### OnFailureEnum
+
+Source: `bb.domain/queue/OnFailureEnum.cs`. Human-readable labels come from `[Description]` via `EnumExtensions.GetDescription`.
+
+| Value | Description |
+|-|-|
+| `Stop` | Stop execution of the job |
+| `SkipStep` | Skip the current step |
+| `LimitedRequeue` | Requeue the step with a limit |
+| `UnlimitedRequeueUntilManualStop` | Requeue the step until manually stopped |
 
 ### EnvironmentVariable
 
@@ -180,6 +193,8 @@ Snapshot of a TaskStep at job-create time. Includes `Command`. The agent runs th
 | `Title` | `string` | Copied from TaskStep; shown on job UI. |
 | `Description` | `string` | Copied from TaskStep; shown on job UI. |
 | `Command` | `string` | Copied from TaskStep; stored on the Job and executed by the agent; never shown or edited on `/jobs/new`. |
+| `OnFailureAction` | `OnFailureEnum` | Copied from TaskStep; shown read-only on job-create and job-detail as a radio list of descriptions. |
+| `RequeueCount` | `short` | Copied from TaskStep; shown with the on-failure radios when the action is `LimitedRequeue`. |
 | `EnvironmentVariables` | `List<EnvironmentVariable>` | Runtime values for this run (user may override defaults). |
 
 ### JobResult / JobStepResult / JobError
@@ -442,10 +457,10 @@ Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` val
 |-|-|-|
 | `/` | Home | Job and report counts + quick links (Create job, Open reports) |
 | `/tasks` | Task list | List tasks with `Version`; open editor |
-| `/tasks/new`, `/tasks/{taskId}` | Task editor | Create/update/delete task (including `Version`); manage TaskSteps including `Command` + env vars |
+| `/tasks/new`, `/tasks/{taskId}` | Task editor | Create/update/delete task (including `Version`); manage TaskSteps including `Command`, on-failure radios, requeue count, and env vars |
 | `/jobs` | Job list | List jobs by created time |
-| `/jobs/new` | Create job | Pick task + active user; load step templates without `Command`; user sets env values only; `POST /jobs` copies full TaskSteps (including `Command`) into JobSteps |
-| `/jobs/{jobId}` | Job detail | Status, steps (title/description/env; not `Command`), result stdout/stderr, error; auto-refresh while queued/running |
+| `/jobs/new` | Create job | Pick task + active user; load step templates without `Command`; user sets env values only; on-failure policy is shown read-only; `POST /jobs` copies full TaskSteps (including `Command`, `OnFailureAction`, `RequeueCount`) into JobSteps |
+| `/jobs/{jobId}` | Job detail | Status, steps (title/description/on-failure/env; not `Command`), result stdout/stderr, error; auto-refresh while queued/running |
 | `/schedules` | Schedule | Month calendar with scheduled days highlighted; right-hand timeline of that day's jobs in time order; create Once/Daily/Weekly triggers |
 | `/packages` | Packages | List/create/activate/delete packages |
 | `/settings` | Settings | **Update** panel (prototype catalog check/download using Task `Version`) + **Users** (create/list/activate) + **Licenses** (create/list/activate/delete) |

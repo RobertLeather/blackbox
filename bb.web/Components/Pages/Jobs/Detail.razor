@@ -37,18 +37,26 @@ else if (_detail?.Job is { } job)
         }
 
         <h2>Steps</h2>
-        <FluentDataGrid Items="@job.Steps.OrderBy(step => step.StepNumber).AsQueryable()" TGridItem="JobStep" GridTemplateColumns="0.5fr 2fr 2fr 3fr" Style="width:100%;">
-            <PropertyColumn Title="#" Property="@(s => s!.StepNumber)" />
-            <TemplateColumn Title="Title">
-                @(string.IsNullOrWhiteSpace(context.Title) ? context.TaskStepId.ToString() : context.Title)
-            </TemplateColumn>
-            <TemplateColumn Title="Description">
-                @context.Description
-            </TemplateColumn>
-            <TemplateColumn Title="Env">
-                @(string.Join(", ", context.EnvironmentVariables.Select(v => $"{v.Name}={v.Value}")))
-            </TemplateColumn>
-        </FluentDataGrid>
+        @foreach (var step in job.Steps.OrderBy(item => item.StepNumber))
+        {
+            <FluentCard Class="editor-card" @key="step.Id">
+                <strong>@step.StepNumber. @(string.IsNullOrWhiteSpace(step.Title) ? step.TaskStepId.ToString() : step.Title)</strong>
+                @if (!string.IsNullOrWhiteSpace(step.Description))
+                {
+                    <p>@step.Description</p>
+                }
+                <OnFailureActionFields Name="@($"job-detail-failure-{step.Id}")"
+                                       OnFailureAction="@step.OnFailureAction"
+                                       RequeueCount="@step.RequeueCount"
+                                       ReadOnly="true" />
+                <p>
+                    <strong>Env:</strong>
+                    @(step.EnvironmentVariables.Count == 0
+                        ? "None"
+                        : string.Join(", ", step.EnvironmentVariables.Select(variable => $"{variable.Name}={variable.Value}")))
+                </p>
+            </FluentCard>
+        }
 
         @if (_detail.Result is { } result)
         {

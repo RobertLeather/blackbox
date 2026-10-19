@@ -59,7 +59,7 @@ services:
       - "127.0.0.1:2222:22"
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "service ssh status || exit 1"]
+      test: ["CMD-SHELL", "timeout 1 bash -c '</dev/tcp/127.0.0.1/22'"]
       interval: 15s
       timeout: 5s
       retries: 10

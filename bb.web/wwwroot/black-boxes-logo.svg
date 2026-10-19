@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Black Boxes">
+  <title>Black Boxes</title>
+  <g id="mark">
+    <rect id="rear" x="36" y="16" width="74" height="74" rx="16" fill="#000"/>
+    <rect id="gap" x="12.8" y="32.8" width="80.4" height="80.4" rx="19.2" fill="#fff"/>
+    <rect id="front" x="16" y="36" width="74" height="74" rx="16" fill="#000"/>
+    <path id="b" fill="#fff" transform="matrix(0.022461 0 0 -0.022461 31.2578 96.0000)" d="M178 0H1053C1513 0 1758 240 1758 566C1758 869 1541 1052 1308 1063V1083C1521 1131 1678 1282 1678 1523C1678 1830 1450 2048 998 2048H178ZM611 354V898H974C1182 898 1311 778 1311 609C1311 455 1206 354 964 354ZM611 1191V1698H940C1132 1698 1241 1599 1241 1451C1241 1289 1109 1191 932 1191Z"/>
+  </g>
+</svg>

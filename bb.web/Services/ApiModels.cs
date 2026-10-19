@@ -36,6 +36,8 @@ public sealed class JobStepTemplate
     public required int StepNumber { get; set; }
     public required string Title { get; set; }
     public string Description { get; set; } = string.Empty;
+    public bb.domain.OnFailureEnum OnFailureAction { get; set; } = bb.domain.OnFailureEnum.Stop;
+    public short RequeueCount { get; set; } = 0;
     public List<EnvironmentVariable> EnvironmentVariables { get; set; } = [];
 }
 

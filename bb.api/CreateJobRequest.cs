@@ -19,7 +19,7 @@ public record CreateJobStepRequest
 }
 
 /// <summary>
-/// TaskStep projection for job-create UI: title, description, and env defaults only.
+/// TaskStep projection for job-create UI: title, description, on-failure policy, and env defaults.
 /// Omits Command so end-user surfaces never receive the blueprint shell command.
 /// </summary>
 public record JobStepTemplate
@@ -29,5 +29,7 @@ public record JobStepTemplate
     public required int StepNumber { get; set; }
     public required string Title { get; set; }
     public string Description { get; set; } = string.Empty;
+    public bb.domain.OnFailureEnum OnFailureAction { get; set; } = bb.domain.OnFailureEnum.Stop;
+    public short RequeueCount { get; set; } = 0;
     public List<bb.domain.EnvironmentVariable> EnvironmentVariables { get; set; } = [];
 }

@@ -76,5 +76,21 @@ public class TaskStepFactory
         {
             throw new InvalidOperationException("TaskStep title is required.");
         }
+
+        if (!Enum.IsDefined(taskStep.OnFailureAction))
+        {
+            throw new InvalidOperationException("TaskStep OnFailureAction is invalid.");
+        }
+
+        if (taskStep.RequeueCount < 0)
+        {
+            throw new InvalidOperationException("TaskStep RequeueCount cannot be negative.");
+        }
+
+        if (taskStep.OnFailureAction == bb.domain.OnFailureEnum.LimitedRequeue && taskStep.RequeueCount <= 0)
+        {
+            throw new InvalidOperationException(
+                "TaskStep RequeueCount must be greater than zero when OnFailureAction is LimitedRequeue.");
+        }
     }
 }

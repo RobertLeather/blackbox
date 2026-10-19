@@ -86,7 +86,7 @@ Agents and developers must preserve these. Tests and review should fail a change
 
 | ID | Invariant |
 |-|-|
-| INV-001 | Task / TaskStep are **blueprints**. Job / JobStep are a **run snapshot**. Creating a job copies `StepNumber`, `TaskStepId`, `Title`, `Description`, `Command`, and env defaults onto each JobStep. |
+| INV-001 | Task / TaskStep are **blueprints**. Job / JobStep are a **run snapshot**. Creating a job copies `StepNumber`, `TaskStepId`, `Title`, `Description`, `Command`, `OnFailureAction`, `RequeueCount`, and env defaults onto each JobStep. |
 | INV-002 | The agent executes `JobStep.Command` from the queued Job. It does **not** re-read `TaskStep` at runtime. |
 | INV-003 | Job-create UI (`/jobs/new`) and `GET /tasks/{taskId}/job-step-templates` never show, return, or accept `Command`. |
 | INV-004 | `POST /jobs` must not apply a client-supplied `Command`. `JobFactory` always copies `Command` from the TaskStep. |
@@ -159,8 +159,8 @@ Default host-debug surfaces:
 | ID | Requirement | Status | Acceptance |
 |-|-|-|-|
 | REQ-BP-001 | A Task is a reusable screening workflow with `TaskId`, `Title`, `Description`, `Version` (semver, default `1.0.0`), and ordered `Steps`. | implemented | Domain `bb.domain/tasks/Task.cs`; blank version normalizes to `1.0.0` on write/read. |
-| REQ-BP-002 | A TaskStep is one security-test template: `TaskStepId`, `TaskId`, `StepNumber`, `Title`, `Description`, `Command`, `EnvironmentVariables`. | implemented | `TaskStep.cs`; env type `EnvironmentVariable` in namespace `bb.domain`. |
-| REQ-BP-003 | Operators can create, read, update, and delete Tasks and TaskSteps in the admin Task UI, including `Command` and env defaults. | implemented | Routes `/tasks`, `/tasks/new`, `/tasks/{taskId}`; API CRUD under `/tasks` and `/task-steps`. |
+| REQ-BP-002 | A TaskStep is one security-test template: `TaskStepId`, `TaskId`, `StepNumber`, `Title`, `Description`, `Command`, `OnFailureAction`, `RequeueCount`, `EnvironmentVariables`. | implemented | `TaskStep.cs`; env type `EnvironmentVariable` in namespace `bb.domain`; `OnFailureEnum` descriptions via `EnumExtensions.GetDescription`. |
+| REQ-BP-003 | Operators can create, read, update, and delete Tasks and TaskSteps in the admin Task UI, including `Command`, on-failure policy, requeue count, and env defaults. | implemented | Routes `/tasks`, `/tasks/new`, `/tasks/{taskId}`; API CRUD under `/tasks` and `/task-steps`. On-failure is a radio list of `OnFailureEnum` descriptions; `RequeueCount` is required when `LimitedRequeue` is selected. |
 | REQ-BP-004 | `Version` supports catalog integrity: unique working copy per `TaskId`; lookups by id+version and by version. | implemented | `GET /tasks/{taskId}/versions/{version}`, `GET /tasks/by-version/{version}`; table indexes unique `taskId`, non-unique `version`. |
 | REQ-BP-005 | Seed data includes a smoke Task and TaskStep that the PoC pipeline can run. | implemented | `init-mongo.js` task `5fceeff4-a1c1-4b8c-810f-2affc95bfc22`, step command `echo "blackbox-poc:$GREETING"`. |
 
@@ -174,7 +174,7 @@ Default host-debug surfaces:
 | REQ-JOB-004 | `GET /jobs` lists jobs; `GET /jobs/{jobId}` returns the job plus latest `JobResult` and `JobError`. | implemented | `JobFactory.GetDetail`. |
 | REQ-JOB-005 | Job-create API rejects a task with no steps. | implemented | `InvalidOperationException` → 400. |
 | REQ-JOB-006 | Env overrides in `POST /jobs` are keyed by `TaskStepId` and merge over blueprint defaults (last value wins per name). | implemented | `MergeEnvironmentVariables`. |
-| REQ-JOB-007 | Job list and detail UI show status; detail auto-refreshes while `Queued` or `Running`; detail shows step title/description/env, stdout/stderr, and errors — not `Command`. | implemented | `/jobs`, `/jobs/{jobId}`. |
+| REQ-JOB-007 | Job list and detail UI show status; detail auto-refreshes while `Queued` or `Running`; detail shows step title/description/on-failure/env, stdout/stderr, and errors — not `Command`. | implemented | `/jobs`, `/jobs/{jobId}`. On-failure uses a read-only radio list of `OnFailureEnum` descriptions. |
 | REQ-JOB-008 | Operators can cancel a queued or running job (`Cancelled`). | planned | No cancel endpoint or UI today; enum value exists only. |
 | REQ-JOB-009 | Home page shows job and report counts and links to create a job / open reports. | implemented | `/`. |
 

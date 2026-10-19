@@ -76,6 +76,8 @@ public sealed class JobFactoryTests
         Assert.AreEqual("Plugin enumeration", jobStep.Title);
         Assert.AreEqual("List installed plugins", jobStep.Description);
         Assert.AreEqual("wpscan --url \"$TARGET\" --enumerate p", jobStep.Command);
+        Assert.AreEqual(OnFailureEnum.Stop, jobStep.OnFailureAction);
+        Assert.AreEqual((short)0, jobStep.RequeueCount);
         Assert.AreEqual(1, jobStep.EnvironmentVariables.Count);
         Assert.AreEqual("TARGET", jobStep.EnvironmentVariables[0].Name);
         Assert.AreEqual("https://victim.test", jobStep.EnvironmentVariables[0].Value);
@@ -114,10 +116,68 @@ public sealed class JobFactoryTests
         Assert.AreEqual(2, template.StepNumber);
         Assert.AreEqual("Weak credential check", template.Title);
         Assert.AreEqual("Try common logins", template.Description);
+        Assert.AreEqual(OnFailureEnum.Stop, template.OnFailureAction);
+        Assert.AreEqual((short)0, template.RequeueCount);
         Assert.AreEqual("admin", template.EnvironmentVariables.Single(v => v.Name == "USER").Value);
 
         var templateType = typeof(JobStepTemplate);
         Assert.IsNull(templateType.GetProperty("Command"));
+        Assert.IsNotNull(templateType.GetProperty(nameof(JobStepTemplate.OnFailureAction)));
+        Assert.IsNotNull(templateType.GetProperty(nameof(JobStepTemplate.RequeueCount)));
+        Assert.IsFalse(System.Text.Json.JsonSerializer.Serialize(template).Contains("SECRET_COMMAND_MUST_NOT_LEAK", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void Create_copies_on_failure_action_and_requeue_count()
+    {
+        var taskId = Guid.NewGuid();
+        var stepId = Guid.NewGuid();
+        var task = new TaskModel { TaskId = taskId, Title = "Retryable scan" };
+        var step = new TaskStep
+        {
+            TaskStepId = stepId,
+            TaskId = taskId,
+            StepNumber = 1,
+            Title = "Probe",
+            Command = "nmap",
+            OnFailureAction = OnFailureEnum.LimitedRequeue,
+            RequeueCount = 4,
+        };
+
+        var factory = CreateJobFactory(task, step, new RecordedMongoCollection<Job>([]).Object, _ => { });
+        var job = factory.Create(new CreateJobRequest
+        {
+            TaskId = taskId,
+            UserId = Guid.NewGuid(),
+        });
+
+        Assert.AreEqual(1, job.Steps.Count);
+        Assert.AreEqual(OnFailureEnum.LimitedRequeue, job.Steps[0].OnFailureAction);
+        Assert.AreEqual((short)4, job.Steps[0].RequeueCount);
+    }
+
+    [TestMethod]
+    public void GetStepTemplates_includes_on_failure_action_and_requeue_count()
+    {
+        var taskId = Guid.NewGuid();
+        var stepId = Guid.NewGuid();
+        var task = new TaskModel { TaskId = taskId, Title = "Retryable scan" };
+        var step = new TaskStep
+        {
+            TaskStepId = stepId,
+            TaskId = taskId,
+            StepNumber = 1,
+            Title = "Probe",
+            Command = "SECRET_COMMAND_MUST_NOT_LEAK",
+            OnFailureAction = OnFailureEnum.UnlimitedRequeueUntilManualStop,
+            RequeueCount = 0,
+        };
+
+        var factory = CreateJobFactory(task, step, new RecordedMongoCollection<Job>([]).Object, _ => { });
+        var template = factory.GetStepTemplates(taskId).Single();
+
+        Assert.AreEqual(OnFailureEnum.UnlimitedRequeueUntilManualStop, template.OnFailureAction);
+        Assert.AreEqual((short)0, template.RequeueCount);
         Assert.IsFalse(System.Text.Json.JsonSerializer.Serialize(template).Contains("SECRET_COMMAND_MUST_NOT_LEAK", StringComparison.Ordinal));
     }
 

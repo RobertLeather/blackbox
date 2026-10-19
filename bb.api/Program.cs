@@ -118,7 +118,7 @@ app.MapDelete("/tasks/{taskId:guid}", (Guid taskId, bb.api.TaskFactory factory) 
 })
 .WithName("DeleteTask");
 
-// Job-create projection: TaskSteps without Command (title/description/env only).
+// Job-create projection: TaskSteps without Command (title/description/on-failure/env).
 app.MapGet("/tasks/{taskId:guid}/job-step-templates", (Guid taskId, bb.api.TaskFactory tasks, JobFactory jobs) =>
 {
     if (tasks.GetById(taskId) is null)

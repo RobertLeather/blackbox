@@ -18,6 +18,27 @@ body[data-theme="dark"] {
     color: var(--neutral-foreground-rest, #ffffff);
 }
 
+.site-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: inherit;
+    text-decoration: none;
+    font-weight: 600;
+    min-width: 0;
+}
+
+.site-logo {
+    width: 32px;
+    height: 32px;
+    display: block;
+    flex-shrink: 0;
+}
+
+body[data-theme="dark"] .site-logo {
+    filter: invert(1);
+}
+
 .theme-switcher {
     display: inline-flex;
     align-items: center;
@@ -76,6 +97,19 @@ body[data-theme="dark"] {
 .editor-card {
     margin: 1rem 0;
     padding: 1rem;
+}
+
+.on-failure-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0.25rem 0 0.5rem;
+}
+
+.on-failure-fields fluent-radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
 }
 
 .schedule-layout {

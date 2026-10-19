@@ -70,6 +70,10 @@ else
                     {
                         <p>@step.Description</p>
                     }
+                    <OnFailureActionFields Name="@($"job-create-failure-{step.TaskStepId}")"
+                                           OnFailureAction="@step.OnFailureAction"
+                                           RequeueCount="@step.RequeueCount"
+                                           ReadOnly="true" />
                     @for (var i = 0; i < step.EnvironmentVariables.Count; i++)
                     {
                         var env = step.EnvironmentVariables[i];
@@ -150,6 +154,8 @@ else
                     StepNumber = step.StepNumber,
                     Title = step.Title,
                     Description = step.Description,
+                    OnFailureAction = step.OnFailureAction,
+                    RequeueCount = step.RequeueCount,
                     EnvironmentVariables = step.EnvironmentVariables
                         .Select(variable => new EnvironmentVariable { Name = variable.Name, Value = variable.Value })
                         .ToList(),

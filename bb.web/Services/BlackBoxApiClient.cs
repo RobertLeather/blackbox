@@ -50,7 +50,7 @@ public sealed class BlackBoxApiClient
         => DeleteAsync($"tasks/{taskId}", cancellationToken);
 
     /// <summary>
-    /// TaskSteps for job create without Command (title/description/env only).
+    /// TaskSteps for job create without Command (title/description/on-failure/env).
     /// </summary>
     public Task<IReadOnlyList<JobStepTemplate>> GetJobStepTemplatesAsync(Guid taskId, CancellationToken cancellationToken = default)
         => GetListAsync<JobStepTemplate>($"tasks/{taskId}/job-step-templates", cancellationToken);

@@ -75,6 +75,8 @@ Content-Type: application/json
   "title": "Second step",
   "description": "",
   "command": "echo \"$GREETING\"",
+  "onFailureAction": 0,
+  "requeueCount": 0,
   "environmentVariables": [
     { "name": "GREETING", "value": "hello" }
   ]
@@ -92,6 +94,8 @@ Content-Type: application/json
   "title": "Updated smoke step",
   "description": "",
   "command": "echo \"blackbox-poc:$GREETING\"",
+  "onFailureAction": 0,
+  "requeueCount": 0,
   "environmentVariables": [
     { "name": "GREETING", "value": "world" }
   ]

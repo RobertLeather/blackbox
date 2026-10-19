@@ -15,6 +15,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /var/run/sshd \
+    && ssh-keygen -A \
     && sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config \
     && sed -i 's/#PasswordAuthentication yes/PasswordAuthentication yes/' /etc/ssh/sshd_config
 
@@ -37,4 +38,6 @@ RUN useradd -m kaliuser \
 
 WORKDIR /root
 
-CMD ["/bin/bash", "-c", "service postgresql start >/dev/null 2>&1 || true; if command -v msfdb >/dev/null 2>&1; then msfdb reinit >/tmp/msfdb.log 2>&1 || true; fi; service ssh restart && exec bash"]
+# sshd -D stays in the foreground as PID 1. `exec bash` exits immediately when
+# Compose does not allocate a TTY, which put this container in a restart loop.
+CMD ["/bin/bash", "-c", "service postgresql start >/dev/null 2>&1 || true; if command -v msfdb >/dev/null 2>&1; then msfdb reinit >/tmp/msfdb.log 2>&1 || true; fi; exec /usr/sbin/sshd -D"]

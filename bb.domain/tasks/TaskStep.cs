@@ -11,5 +11,7 @@ public record TaskStep
     public required string Title { get; set; }
     public string Description { get; set; } = string.Empty;
     public string Command { get; set; } = string.Empty;
+    public OnFailureEnum OnFailureAction { get; set; } = OnFailureEnum.Stop;
+    public short RequeueCount { get; set; } = 0;
     public List<EnvironmentVariable> EnvironmentVariables { get; set; } = new List<EnvironmentVariable>();
 }

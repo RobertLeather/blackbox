@@ -66,6 +66,8 @@ appDb.tasksteptable.insertMany([
     title: 'Echo greeting',
     description: 'Verifies SSH execution on Kali.',
     command: 'echo "blackbox-poc:$GREETING"',
+    onFailureAction: 0,
+    requeueCount: 0,
     environmentVariables: [
       { name: 'GREETING', value: 'hello' }
     ]

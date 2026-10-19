@@ -1,0 +1,75 @@
+@using bb.domain
+
+<div class="on-failure-fields">
+    <FluentRadioGroup TValue="string"
+                      Name="@Name"
+                      Label="On failure"
+                      Orientation="Orientation.Vertical"
+                      Value="@OnFailureAction.ToString()"
+                      ValueChanged="OnActionChanged"
+                      Disabled="@ReadOnly">
+        @foreach (var action in Enum.GetValues<OnFailureEnum>())
+        {
+            <FluentRadio TValue="string" Value="@action.ToString()">@action.GetDescription()</FluentRadio>
+        }
+    </FluentRadioGroup>
+
+    @if (OnFailureAction == OnFailureEnum.LimitedRequeue)
+    {
+        <FluentNumberField TValue="short"
+                           Value="@RequeueCount"
+                           ValueChanged="OnRequeueCountChanged"
+                           Label="Requeue count"
+                           Min="1"
+                           Max="32767"
+                           Disabled="@ReadOnly"
+                           Style="width:10rem;" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = default!;
+
+    [Parameter]
+    public OnFailureEnum OnFailureAction { get; set; } = OnFailureEnum.Stop;
+
+    [Parameter]
+    public EventCallback<OnFailureEnum> OnFailureActionChanged { get; set; }
+
+    [Parameter]
+    public short RequeueCount { get; set; }
+
+    [Parameter]
+    public EventCallback<short> RequeueCountChanged { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    private async System.Threading.Tasks.Task OnActionChanged(string? value)
+    {
+        if (ReadOnly || string.IsNullOrWhiteSpace(value) || !Enum.TryParse<OnFailureEnum>(value, out var parsed))
+        {
+            return;
+        }
+
+        if (parsed == OnFailureAction)
+        {
+            return;
+        }
+
+        OnFailureAction = parsed;
+        await OnFailureActionChanged.InvokeAsync(parsed);
+    }
+
+    private async System.Threading.Tasks.Task OnRequeueCountChanged(short value)
+    {
+        if (ReadOnly || value == RequeueCount)
+        {
+            return;
+        }
+
+        RequeueCount = value;
+        await RequeueCountChanged.InvokeAsync(value);
+    }
+}

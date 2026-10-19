@@ -61,6 +61,9 @@ else if (_task is not null)
                         </FluentStack>
                         <FluentTextArea @bind-Value="step.Description" Label="Description" Rows="2" Style="width:100%;" />
                         <FluentTextArea @bind-Value="step.Command" Label="Command" Rows="2" Style="width:100%;" />
+                        <OnFailureActionFields Name="@($"on-failure-{step.TaskStepId}")"
+                                               @bind-OnFailureAction="step.OnFailureAction"
+                                               @bind-RequeueCount="step.RequeueCount" />
 
                         <h4>Environment variables</h4>
                         @for (var i = 0; i < step.EnvironmentVariables.Count; i++)
@@ -91,6 +94,9 @@ else if (_task is not null)
                 <FluentTextField @bind-Value="_newStep.Title" Label="Title" Style="width:100%;" />
                 <FluentTextArea @bind-Value="_newStep.Description" Label="Description" Rows="2" Style="width:100%;" />
                 <FluentTextArea @bind-Value="_newStep.Command" Label="Command" Rows="2" Style="width:100%;" />
+                <OnFailureActionFields Name="on-failure-new"
+                                       @bind-OnFailureAction="_newStep.OnFailureAction"
+                                       @bind-RequeueCount="_newStep.RequeueCount" />
                 <FluentButton Appearance="Appearance.Accent" Disabled="@_busy" OnClick="AddStepAsync">Add step</FluentButton>
             </FluentStack>
         </FluentCard>
@@ -299,6 +305,8 @@ else if (_task is not null)
         Title = "",
         Description = "",
         Command = "",
+        OnFailureAction = OnFailureEnum.Stop,
+        RequeueCount = 0,
         EnvironmentVariables = [],
     };
 }
