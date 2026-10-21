@@ -61,7 +61,7 @@ bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 | `bb.db.server` | `bb.db.server/` | MongoDB 7 Dockerfile + `init-mongo.js` seed data. | Seeds users/tasks/steps + empty job/schedule collections. |
 | `bb.test` | `bb.test/` | MSTest unit + integration-style tests for queue, DB tables, agent, API schedule monitor. | Codec, JobManagement, RabbitMqManager, tables, JobProcessor, ScheduleCalculator/Factory/Monitor. |
 
-Infrastructure compose files (run with **Podman** in the development environment — `podman compose`, filenames keep the `docker-compose*.yml` convention):
+Infrastructure compose files (run with **Docker Desktop** in the development environment — `docker compose`, filenames keep the `docker-compose*.yml` convention):
 
 | File | Use |
 |-|-|
@@ -481,19 +481,19 @@ HTTP access goes through `bb.web.Services.BlackBoxApiClient` (`AddHttpClient`). 
 - Internals are visible to `bb.test` from `bb.db`, `bb.queue`, and `bb.agent`.
 - Extend packages/licenses/reports/crash-report/schedule schemas in `bb.domain` first, then tables/API/UI.
 - When changing queue payloads, update codec tests and keep compress-then-encrypt order.
-- Local infra uses **Podman** (not Docker Desktop): `podman compose -f docker-compose.dev.yml up -d` then run API/agent/web from the host debugger. For host agent → Kali use `KALI_HOST=localhost` and `KALI_PORT=2222`.
+- Local infra uses **Docker Desktop**: `docker compose -f docker-compose.dev.yml up -d` then run API/agent/web from the host debugger. For host agent → Kali use `KALI_HOST=localhost` and `KALI_PORT=2222`.
 - After finishing a backlog item, check it off in this file in the same change and document any new field, route, collection, or queue.
 
 ## Local run (quick)
 
-The development environment runs containers with **Podman**. Compose file names remain `docker-compose*.yml`; invoke them with `podman compose`.
+The development environment runs containers with **Docker Desktop**. Start Docker Desktop before running Compose. Compose file names remain `docker-compose*.yml`; invoke them with `docker compose`.
 
 ```bash
 # Dependencies only (recommended while coding)
-podman compose -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.dev.yml up -d
 
 # Full containerized stack
-podman compose up -d --build
+docker compose up -d --build
 
 # Tests
 dotnet test bb.test/bb.test.csproj
@@ -561,15 +561,18 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 
 ### P4 — MCP tooling for the development environment
 
-Configure open-source MCP servers in `~/.grok/config.toml` (or project `.grok/config.toml`) so agents can verify UI, inspect data, and work GitHub without ad-hoc glue. Prefer official/first-party servers, read-only modes, and scoped tokens. Local containers run under **Podman**.
+C
+Configure open-source MCP servers in the host's project config: VS Code uses `.vscode/mcp.json`; Grok CLI uses `~/.grok/config.toml` or project `.grok/config.toml`. Prefer official/first-party servers, read-only modes, and scoped tokens. Local containers run under **Docker Desktop**.
 
 - [ ] Playwright MCP (`@playwright/mcp`) for browser verification of `bb.web` (Schedule calendar, CRUD pages, regressions).
-- [ ] GitHub MCP (`github/github-mcp-server`) for PRs, issues, and Actions on this repo.
+- [x] GitHub MCP (`github/github-mcp-server`) for read-only PRs, issues, repositories, and Actions on this repo.
 - [ ] MongoDB MCP (`mongodb-mcp-server`) in `--readOnly` against local `bbdb` (`mongodb://localhost:27017/bbdb`) for collection/schedule/job inspection.
 - [ ] Optional: filesystem MCP with allowlisted paths only (logs, compose volumes, `/tmp` scratch) when workspace tools are not enough.
 - [ ] Optional: Context7 / docs-fetch MCP for current Fluent UI, MongoDB driver, and ASP.NET Minimal API docs.
-- [ ] Document enabled MCP servers and required env/tokens in this file once configured.
+- [x] Document enabled MCP servers and required env/tokens in this file once configured.
 - [ ] Verify Schedule and other admin pages end-to-end via Playwright MCP after each UI change.
+
+The workspace GitHub server is defined in `.vscode/mcp.json` and runs the official `ghcr.io/github/github-mcp-server` image through Docker Desktop. Start it from the MCP server controls in VS Code; Docker Desktop must be running. When prompted, provide a fine-grained token scoped to `RobertLeather/blackbox` with read-only repository metadata, issues, pull requests, and Actions access. The token is prompted as a password and is not stored in the repository. The server is additionally restricted to read-only operations and the `actions`, `issues`, `pull_requests`, and `repos` toolsets. Verify it with **MCP: List Servers** and a read-only repository/PR/issue/Actions query.
 
 ### P5 — Hardening and cleanup
 
