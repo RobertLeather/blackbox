@@ -38,7 +38,7 @@ IDs are stable. Do not renumber. Add new IDs at the end of an area.
 4. Add or extend tests in `bb.test` for every new behavior (MSTest + Moq; internals visible from `bb.db`, `bb.queue`, `bb.agent`, `bb.api`).
 5. After finishing a requirement, set its **Status** here and check the matching item in the readme backlog in the same change.
 6. When you add a field, route, collection, or queue, document it in `documentation/readme.md`.
-7. Target framework is **.NET 10**. Nullable enabled. Implicit usings. Local containers run with **Podman** (`podman compose`); compose filenames stay `docker-compose*.yml`.
+7. Target framework is **.NET 10**. Nullable enabled. Implicit usings. Local containers run with **Docker Desktop** (`docker compose`); compose filenames stay `docker-compose*.yml`.
 
 ---
 
@@ -136,7 +136,7 @@ Evaluated against `documentation/readme.md` and the source in this repo (2026-04
 | REQ-SYS-001 | The platform is a distributed stack: `bb.web` → HTTP → `bb.api` → MongoDB (`bb.db` / `bb.db.server`) and RabbitMQ (`bb.queue` / `bb.queue.server`) → `bb.agent` → SSH → `bb.kali`. | implemented | Compose files start this topology. Readme architecture diagram stays accurate. |
 | REQ-SYS-002 | Shared contracts live in `bb.domain`. Queue helpers in `bb.queue`. Persistence helpers in `bb.db`. | implemented | Project references match the readme dependency graph. |
 | REQ-SYS-003 | `docker-compose.yml` runs the full stack. `docker-compose.dev.yml` runs Mongo, RabbitMQ, and Kali for host debugging. | implemented | Dev compose publishes Mongo `27017`, RabbitMQ `5672`/`15672`, Kali SSH `2222` on localhost. |
-| REQ-SYS-004 | Development environment uses **Podman** (`podman compose`). | implemented | Docs and agent conventions say Podman; filenames remain `docker-compose*.yml`. |
+| REQ-SYS-004 | Development environment uses **Docker Desktop** (`docker compose`). | implemented | Docs and agent conventions use Docker Desktop with Docker Compose; filenames remain `docker-compose*.yml`. |
 | REQ-SYS-005 | Agent scale-out is multiple processes (later Kubernetes on demand), not in-process threads. | implemented (model) / planned (k8s) | Agent loop processes one job at a time. No k8s manifests required yet. |
 
 Default host-debug surfaces:
@@ -322,15 +322,15 @@ Collections: `usertable`, `tasktable`, `tasksteptable`, `jobtable`, `jobresultta
 
 ### 7.3 Developer / agentic tooling (P4)
 
-Configure open-source MCP servers in `~/.grok/config.toml` or project `.grok/config.toml`. Prefer official servers, read-only modes, scoped tokens. Local containers: Podman.
+Configure open-source MCP servers in the host's project config: VS Code uses `.vscode/mcp.json`; Grok CLI uses `~/.grok/config.toml` or project `.grok/config.toml`. Prefer official servers, read-only modes, scoped tokens. Local containers: Docker Desktop.
 
 | ID | Requirement | Status | Acceptance |
 |-|-|-|-|
 | REQ-DEV-001 | Playwright MCP (`@playwright/mcp`) for browser verification of `bb.web`. | planned | Schedule calendar, CRUD pages, regressions after UI changes. |
-| REQ-DEV-002 | GitHub MCP for PRs, issues, and Actions on this repo. | planned | |
+| REQ-DEV-002 | GitHub MCP for PRs, issues, and Actions on this repo. | implemented | Workspace `.vscode/mcp.json` runs the official server with Docker Desktop, read-only mode, and scoped toolsets/token prompt. |
 | REQ-DEV-003 | MongoDB MCP (`mongodb-mcp-server`) `--readOnly` against `mongodb://localhost:27017/bbdb`. | planned | |
 | REQ-DEV-004 | Optional filesystem MCP (allowlisted logs/compose volumes/scratch) and Context7/docs-fetch for Fluent UI, MongoDB driver, ASP.NET Minimal APIs. | planned | |
-| REQ-DEV-005 | Enabled MCP servers and required env/tokens are documented in `documentation/readme.md` once configured. | planned | |
+| REQ-DEV-005 | Enabled MCP servers and required env/tokens are documented in `documentation/readme.md` once configured. | implemented | GitHub MCP configuration and token requirements documented. |
 | REQ-DEV-006 | This requirements file and the readme stay the dual source of truth for coding agents (contract vs implementation map). | implemented | Cross-links at the top of both files. |
 
 ---
@@ -364,7 +364,7 @@ Before declaring a slice done:
 Local run:
 
 ```bash
-podman compose -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.dev.yml up -d
 dotnet test bb.test/bb.test.csproj
 ```
 
