@@ -46,14 +46,56 @@ bb.web         → bb.domain
 bb.test        → bb.db, bb.queue, bb.agent  (pulls bb.domain transitively)
 ```
 
+## User Roles and Permissions
+
+**Status: planned (P5).** The API and web app are open today. `User` has no `Role` field. This section is the contract for the RBAC slice; do not add extra roles.
+
+Each user has exactly one of three roles. After AuthN (`REQ-SEC-001`), authorization uses that role (`REQ-USR-004`–`REQ-USR-008`, `REQ-SEC-005`). Roles do not waive `INV-*` — Superuser included.
+
+| Role | Enum | Intent |
+|-|-|-|
+| Superuser | `UserRole.Superuser` | Full product access: configuration, user and role management, licenses, packages, catalog settings. |
+| Administrator | `UserRole.Administrator` | Operate the screening platform: Task/TaskStep blueprints, schedules, all jobs, reports, crash reports. No core platform settings. |
+| User | `UserRole.User` | Create jobs from existing blueprints and view **own** runs, results, and reports. No blueprint edits and no global settings. |
+
+Default on create, and for legacy Mongo rows with a missing role: `User` (normalize on read/write, same pattern as `Task.Version`).
+
+### Permission matrix (planned)
+
+| Capability | User | Administrator | Superuser |
+|-|-|-|-|
+| Home | yes | yes | yes |
+| Tasks / TaskSteps read | yes | yes | yes |
+| Tasks / TaskSteps write (including `Command`) | no | yes | yes |
+| Jobs create | yes | yes | yes |
+| Jobs / results read | **own** (`Job.UserId`) | all | all |
+| Reports generate / read / download | own jobs | all | all |
+| Schedules CRUD | no | yes | yes |
+| Crash reports list / get / delete | no | yes | yes |
+| Packages CRUD | no | no | yes |
+| Licenses CRUD | no | no | yes |
+| Users CRUD and role assignment | no | no | yes |
+| Settings Update (catalog) | no | no | yes |
+| Waive `INV-*` | no | no | no |
+
+Process identities (not user roles): `bb.agent` crash ingest (`POST /crash-reports`) and `ScheduleMonitorService`. Those paths stay available to the process.
+
+Last-active-Superuser protection: refuse delete or demote when it would leave zero active Superusers.
+
+Nav gating (planned): User sees Home, Tasks (read), Jobs, Reports. Administrator adds Schedule and Crash reports. Superuser adds Packages and Settings.
+
+### Implementation slice (P5)
+
+Vertical slice: `bb.domain` (`UserRole` + `User.Role`) → `bb.db` / `init-mongo.js` seed → `bb.api` user CRUD → `bb.test` → Settings Users UI → after AuthN, endpoint policies + nav gating. Document the new enum/field here when it lands. Seed: Alice `Superuser`, Bob `Administrator`, Charlie `User`.
+
 ## Terms / Projects
 
 | Project | Path | Role | Status |
 |-|-|-|-|
-| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Schedule / Packages / Reports / Crash reports / Settings (Update + Users + Licenses) + `BlackBoxApiClient` via `ApiUrl`. |
+| `bb.web` | `bb.web/` | Admin Blazor Server app (Fluent UI). Creates jobs, reads results, produces reports. | Tasks / Jobs / Schedule / Packages / Reports / Crash reports / Settings (Update + Users + Licenses) + `BlackBoxApiClient` via `ApiUrl`. User roles/nav gating planned (P5). |
 | `bb.api` | `bb.api/` | HTTP API for tasks, users, jobs, packages, licenses, reports, crash reports, schedules. | Full CRUD for tasks/task-steps/users/packages/licenses/schedules; jobs `GET`/`POST`; report generate/download; crash ingest; `ScheduleMonitorService` enqueues due jobs. |
 | `bb.db` | `bb.db/` | MongoDB access layer (`MongoService` + table classes). | Full CRUD for Task/TaskStep/User/Job/JobResult/Package/License/Report/CrashReport/ScheduleTrigger; JobError create/get. |
-| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Packages, Licenses, Reports, CrashReports, ScheduleTriggers, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`, `OnFailureEnum`, `ReportFormat`, `ScheduleRecurrence`, `ScheduleDays`. |
+| `bb.domain` | `bb.domain/` | Shared domain records (Tasks, Jobs, Users, Packages, Licenses, Reports, CrashReports, ScheduleTriggers, Queue metadata). Docs historically called this `bb.db.domain`; the real project name is `bb.domain`. | Includes `JobStatus`, `JobResult`, `JobError`, `JobStepResult`, `OnFailureEnum`, `ReportFormat`, `ScheduleRecurrence`, `ScheduleDays`. `UserRole` planned (P5). |
 | `bb.agent` | `bb.agent/` | Worker that pulls Jobs from the `job` queue and executes steps. Single-threaded by design: scale out with more agent instances later (Kubernetes on demand). Proof-of-concept beta today. | Runs each `JobStep.Command` over SSH to Kali (no TaskStep lookup), persists + publishes results/errors, writes `CrashReport` on failure. |
 | `bb.kali` | `bb.kali/` | Kali Linux image with Metasploit and SSH. | Wired into `docker-compose.yml` and `docker-compose.dev.yml` (SSH on port 22 / host `2222`). |
 | `bb.queue` | `bb.queue/` | RabbitMQ manager, job encode/decode, publish/consume helpers. | Job/result/error publish helpers; AES-GCM encryption after zstd. |
@@ -72,7 +114,7 @@ Infrastructure compose files (run with **Docker Desktop** in the development env
 
 | Area | Files |
 |-|-|
-| Domain | `bb.domain/tasks/Task.cs`, `TaskStep.cs`, `EnvironmentalVariable.cs`; `bb.domain/queue-jobs/Job.cs`, `JobStatus.cs`, `JobStep.cs`, `JobResult.cs`, `JobError.cs`, `JobStepResult.cs`; `bb.domain/User.cs`; `bb.domain/ScheduleTrigger.cs`, `ScheduleRecurrence.cs`, `ScheduleDays.cs`; `bb.domain/queue/Queue.cs`, `OnFailureEnum.cs`; `bb.domain/EnumExtensions.cs` |
+| Domain | `bb.domain/tasks/Task.cs`, `TaskStep.cs`, `EnvironmentalVariable.cs`; `bb.domain/queue-jobs/Job.cs`, `JobStatus.cs`, `JobStep.cs`, `JobResult.cs`, `JobError.cs`, `JobStepResult.cs`; `bb.domain/User.cs`; `bb.domain/UserRole.cs` (planned, P5); `bb.domain/ScheduleTrigger.cs`, `ScheduleRecurrence.cs`, `ScheduleDays.cs`; `bb.domain/queue/Queue.cs`, `OnFailureEnum.cs`; `bb.domain/EnumExtensions.cs` |
 | Persistence | `bb.db/MongoService.cs`; `TaskTable.cs`, `TaskStepTable.cs`, `UserTable.cs`, `JobTable.cs`, `JobResultTable.cs`, `JobErrorTable.cs`, `ScheduleTriggerTable.cs` |
 | Queue | `bb.queue/RabbitMqManager.cs`, `JobManagement.cs`, `ResultManagement.cs`, `ErrorManagement.cs`, `JobMessageCodec.cs`, `JobDelivery.cs`, `setup.cs` |
 | API | `bb.api/Program.cs`; `JobFactory.cs`, `CreateJobRequest.cs` (`JobStepTemplate`), `TaskFactory.cs`, `TaskStepFactory.cs`, `UserFactory.cs`, `ScheduleTriggerFactory.cs`, `ScheduleCalculator.cs`, `ScheduleMonitorService.cs` |
@@ -105,6 +147,8 @@ Namespace: `bb.domain`.
 | Where blueprints will come from later | Remote internet catalog; sync downloads/updates Task + TaskStep records locally (P6) |
 | What the agent executes | `JobStep.Command` from the queued Job (snapshot). It does not re-read `TaskStep` at runtime. |
 | `POST /jobs` body | May send env overrides per `TaskStepId`. Must not send `Command`; `JobFactory` always copies `Command` from the TaskStep. |
+
+
 
 ### Task (blueprint)
 
@@ -211,16 +255,21 @@ Sources: `bb.domain/queue-jobs/JobResult.cs`, `JobStepResult.cs`, `JobError.cs`
 
 Source: `bb.domain/User.cs`
 
-| Field | Type |
-|-|-|
-| `Id` | `Guid` |
-| `FirstName` | `string` |
-| `LastName` | `string` |
-| `Email` | `string` |
-| `IsActive` | `bool` |
-| `CreatedAt` | `DateTime` |
+| Field | Type | Notes |
+|-|-|-|
+| `Id` | `Guid` | |
+| `FirstName` | `string` | |
+| `LastName` | `string` | |
+| `Email` | `string` | Unique. |
+| `IsActive` | `bool` | Inactive users cannot authenticate once AuthN lands. |
+| `CreatedAt` | `DateTime` | |
+| `Role` | `UserRole` | **Planned (P5).** `Superuser` / `Administrator` / `User`. Default `User`. Missing Mongo values normalize to `User`. |
 
-Mongo collection: `usertable` (via `UserTable`). Seed index: unique on `email`.
+Mongo collection: `usertable` (via `UserTable`). Seed index: unique on `email`. Role is not stored yet.
+
+### UserRole (planned)
+
+Source (planned): `bb.domain/UserRole.cs`. Human-readable labels via `[Description]` and `EnumExtensions.GetDescription`. Contract and permission matrix: § User Roles and Permissions.
 
 ### Package
 
@@ -385,11 +434,11 @@ Base app: Minimal APIs in `bb.api/Program.cs`. Dev OpenAPI + Swagger UI enabled 
 | `POST` | `/task-steps` | Create step (parent task must exist; assigns `TaskStepId` when empty) |
 | `PUT` | `/task-steps/{taskStepId}` | Replace step or 404 |
 | `DELETE` | `/task-steps/{taskStepId}` | Delete step or 404 |
-| `GET` | `/users` | All users via `UserFactory` |
-| `GET` | `/users/{userId}` | Single user or 404 |
-| `POST` | `/users` | Create user (unique email; assigns `Id`/`CreatedAt` when empty) |
-| `PUT` | `/users/{userId}` | Replace user or 404 |
-| `DELETE` | `/users/{userId}` | Delete user or 404 |
+| `GET` | `/users` | All users via `UserFactory`. Superuser-only once RBAC lands (P5). |
+| `GET` | `/users/{userId}` | Single user or 404. Superuser-only once RBAC lands (P5). |
+| `POST` | `/users` | Create user (unique email; assigns `Id`/`CreatedAt` when empty; default `Role=User` once P5 lands). Superuser-only once RBAC lands. |
+| `PUT` | `/users/{userId}` | Replace user or 404. Superuser-only once RBAC lands; last-active-Superuser protection. |
+| `DELETE` | `/users/{userId}` | Delete user or 404. Superuser-only once RBAC lands; last-active-Superuser protection. |
 | `GET` | `/jobs` | All jobs via `JobFactory` → `JobTable.GetAll()` |
 | `GET` | `/jobs/{jobId}` | Job detail with latest `Result` and `Error`, or 404 |
 | `POST` | `/jobs` | Build job from task + optional step env overrides, persist, enqueue |
@@ -445,7 +494,7 @@ Connection string: `ConnectionString` or `MONGODB_CONNECTION_STRING`, default `m
 | `crashreporttable` | `CrashReportTable` | `Create`, `GetAll`, `GetById`, `GetByJobId`, `Update`, `Delete` | — |
 | `scheduletriggertable` | `ScheduleTriggerTable` | `Create`, `GetAll`, `GetById`, `GetDue`, `Update`, `Delete` | — |
 
-Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` values, 1 smoke task (`5fceeff4-a1c1-4b8c-810f-2affc95bfc22`), 1 task step with command `echo "blackbox-poc:$GREETING"`, 1 package + 1 license, empty job/result/error/report/crash/schedule collections.
+Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` values (Alice, Bob, Charlie; no `role` yet — P5 will set Alice `Superuser`, Bob `Administrator`, Charlie `User`), 1 smoke task (`5fceeff4-a1c1-4b8c-810f-2affc95bfc22`), 1 task step with command `echo "blackbox-poc:$GREETING"`, 1 package + 1 license, empty job/result/error/report/crash/schedule collections.
 
 `IMongoDbBase<T>.GetAll()` returns `IReadOnlyList<T>` and matches the table implementations.
 
@@ -463,7 +512,7 @@ Seed data (`bb.db.server/init-mongo.js`): 3 sample users with lowercase `id` val
 | `/jobs/{jobId}` | Job detail | Status, steps (title/description/on-failure/env; not `Command`), result stdout/stderr, error; auto-refresh while queued/running |
 | `/schedules` | Schedule | Month calendar with scheduled days highlighted; right-hand timeline of that day's jobs in time order; create Once/Daily/Weekly triggers |
 | `/packages` | Packages | List/create/activate/delete packages |
-| `/settings` | Settings | **Update** panel (prototype catalog check/download using Task `Version`) + **Users** (create/list/activate) + **Licenses** (create/list/activate/delete) |
+| `/settings` | Settings | **Update** panel (prototype catalog check/download using Task `Version`) + **Users** (create/list/activate; role assignment planned in P5) + **Licenses** (create/list/activate/delete). Superuser-only once RBAC lands. |
 | `/licenses` | (redirect) | Navigates to `/settings#licenses` |
 | `/users` | (redirect) | Navigates to `/settings#users` |
 | `/reports` | Reports | Generate from job; list/download/delete |
@@ -479,7 +528,7 @@ HTTP access goes through `bb.web.Services.BlackBoxApiClient` (`AddHttpClient`). 
 - Prefer constructor DI already used by factories/tables.
 - Add or extend tests in `bb.test` for every new feature (MSTest + Moq patterns already present).
 - Internals are visible to `bb.test` from `bb.db`, `bb.queue`, and `bb.agent`.
-- Extend packages/licenses/reports/crash-report/schedule schemas in `bb.domain` first, then tables/API/UI.
+- Extend packages/licenses/reports/crash-report/schedule/user-role schemas in `bb.domain` first, then tables/API/UI.
 - When changing queue payloads, update codec tests and keep compress-then-encrypt order.
 - Local infra uses **Docker Desktop**: `docker compose -f docker-compose.dev.yml up -d` then run API/agent/web from the host debugger. For host agent → Kali use `KALI_HOST=localhost` and `KALI_PORT=2222`.
 - After finishing a backlog item, check it off in this file in the same change and document any new field, route, collection, or queue.
@@ -510,7 +559,7 @@ dotnet test bb.test/bb.test.csproj
 
 ## Suggested next vertical slice
 
-P0–P3 product models are in place (packages/licenses/reports/crash reports/scheduling/job-create blueprint UX). Remaining P3 item is target inventory. Next useful slices: MCP tooling (P4), hardening/auth (P5), then remote Task/TaskStep catalog download and update from the internet (P6).
+P0–P3 product models are in place (packages/licenses/reports/crash reports/scheduling/job-create blueprint UX). Remaining P3 item is target inventory. Next useful slices: local developer tooling (P4), hardening/auth plus user roles and permissions (P5), then remote Task/TaskStep catalog download and update from the internet (P6).
 
 ## Todo — elements to create
 
@@ -559,25 +608,26 @@ Prioritized backlog derived from the overview docs vs what the source actually i
 - [x] Job create UX: Task/TaskStep blueprints copy into JobSteps including `Command`. Create UI (`job-step-templates` + `/jobs/new`) never shows/edits `Command`; user sets env values only. Agent executes stored `JobStep.Command`.
 - [ ] Target inventory (identified / self-identified hosts).
 
-### P4 — MCP tooling for the development environment
+### P4 — Local developer tooling
 
-C
-Configure open-source MCP servers in the host's project config: VS Code uses `.vscode/mcp.json`; Grok CLI uses `~/.grok/config.toml` or project `.grok/config.toml`. Prefer official/first-party servers, read-only modes, and scoped tokens. Local containers run under **Docker Desktop**.
+Developer workflows are local-first and must not depend on remote MCP servers, hosted browser automation, or service credentials. Use the local Git CLI and VS Code workspace tools for repository and file operations. Run the application and its dependencies locally; local containers use **Docker Desktop**.
 
-- [ ] Playwright MCP (`@playwright/mcp`) for browser verification of `bb.web` (Schedule calendar, CRUD pages, regressions).
-- [x] GitHub MCP (`github/github-mcp-server`) for read-only PRs, issues, repositories, and Actions on this repo.
-- [ ] MongoDB MCP (`mongodb-mcp-server`) in `--readOnly` against local `bbdb` (`mongodb://localhost:27017/bbdb`) for collection/schedule/job inspection.
-- [ ] Optional: filesystem MCP with allowlisted paths only (logs, compose volumes, `/tmp` scratch) when workspace tools are not enough.
-- [ ] Optional: Context7 / docs-fetch MCP for current Fluent UI, MongoDB driver, and ASP.NET Minimal API docs.
-- [x] Document enabled MCP servers and required env/tokens in this file once configured.
-- [ ] Verify Schedule and other admin pages end-to-end via Playwright MCP after each UI change.
-
-The workspace GitHub server is defined in `.vscode/mcp.json` and runs the official `ghcr.io/github/github-mcp-server` image through Docker Desktop. Start it from the MCP server controls in VS Code; Docker Desktop must be running. When prompted, provide a fine-grained token scoped to `RobertLeather/blackbox` with read-only repository metadata, issues, pull requests, and Actions access. The token is prompted as a password and is not stored in the repository. The server is additionally restricted to read-only operations and the `actions`, `issues`, `pull_requests`, and `repos` toolsets. Verify it with **MCP: List Servers** and a read-only repository/PR/issue/Actions query.
+- [ ] Add local Playwright browser automation for `bb.web` (Schedule calendar, CRUD pages, regressions); install/run the test runner and browser locally.
+- [x] Use local Git and workspace tools for status, diffs, history, and repository files; GitHub MCP is not required.
+- [ ] Inspect MongoDB through the local MongoDB container with a read-only shell/session against `mongodb://localhost:27017/bbdb`.
+- [x] Use checked-in documentation and local workspace search for framework/library references; no hosted docs-fetch or filesystem MCP is required.
+- [x] Keep local developer setup documented here; no remote MCP configuration or tokens are required.
+- [ ] Verify Schedule and other admin pages end-to-end in a locally run browser after each UI change. Until local browser automation is added, verify manually against the locally running app.
 
 ### P5 — Hardening and cleanup
 
 - [x] Decide fate of empty `bb.engine/` (delete or rebuild). — deleted; no longer referenced.
-- [ ] AuthN/AuthZ for `bb.api` and `bb.web`.
+- [ ] AuthN for `bb.api` and `bb.web` (identity / session). API and UI remain open until this lands (`REQ-SEC-001`, `REQ-API-006`).
+- [ ] User roles and permissions (RBAC). **Planned — not in source.** Contract: § User Roles and Permissions; `REQ-USR-004`–`REQ-USR-008`, `REQ-SEC-005`.
+  - [ ] Domain: `UserRole` enum (`Superuser` / `Administrator` / `User`) + `User.Role`; default `User`; missing/blank Mongo values normalize to `User`.
+  - [ ] Seed: Alice `Superuser`, Bob `Administrator`, Charlie `User`. Settings Users create/list/edit `Role`.
+  - [ ] Only Superuser may assign roles; refuse delete or demote of the last active Superuser.
+  - [ ] After AuthN: API 401/403 per the permission matrix; `bb.web` hides disallowed nav and actions. Agent ingest and the schedule monitor stay process identities. Superuser cannot waive `INV-*`.
 - [ ] Replace Kali image default credentials / lock down SSH for non-dev use.
 - [x] Agent tests for `JobProcessor` once execution exists.
 - [ ] Integration tests for API + Mongo + RabbitMQ.
@@ -603,4 +653,4 @@ Tasks and TaskSteps are local Mongo blueprints today. Plan: download and update 
 2. After implementing a backlog item, mark it done here and set the matching `REQ-*` status in `requirements.md` in the same change.
 3. When you add a domain field, collection, queue, or route, document it in the matching section above.
 4. Prefer small vertical slices (domain → db → api → test → optional UI) over large unfinished layers.
-5. Never violate `INV-*` invariants in `requirements.md` (blueprint vs snapshot, no Command on job-create, codec order, single-threaded agent).
+5. Never violate `INV-*` invariants in `requirements.md` (blueprint vs snapshot, no Command on job-create, codec order, single-threaded agent, roles do not waive invariants).

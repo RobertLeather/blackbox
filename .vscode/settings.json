@@ -1,3 +1,4 @@
 {
-    "lmstudioCode.minContextLength": 65536
+    "lmstudioCode.minContextLength": 131072,
+    "lmstudioCode.permissionMode": "bypass"
 }

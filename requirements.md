@@ -2,7 +2,7 @@
 
 This is the product contract for humans and coding agents. It states **what must be true**. `documentation/readme.md` states **how the current code is built** (projects, files, routes, collections, queues). Use both: this file for intent, invariants, and acceptance; the readme for the live implementation map.
 
-**Status snapshot:** proof-of-concept beta. The job pipeline (Task → Job → queue → agent SSH on Kali → result/error) is real. Auth, target inventory, catalog sync, package install, and license enforcement are not.
+**Status snapshot:** proof-of-concept beta. The job pipeline (Task → Job → queue → agent SSH on Kali → result/error) is real. Auth, user roles/permissions, target inventory, catalog sync, package install, and license enforcement are not.
 
 ---
 
@@ -52,8 +52,10 @@ Black Boxes is an automated, distributed cybersecurity testing platform. Adminis
 
 | Actor | Role |
 |-|-|
-| Operator | Uses `bb.web` to manage tasks, create/monitor jobs, schedule runs, generate reports. |
-| Agent process | `bb.agent` — consumes the `job` queue, executes steps on Kali, publishes result/error. |
+| Superuser | Full `bb.web` / API access: configuration, users and roles, licenses, packages, catalog settings, plus everything an Administrator can do. Planned (P5). |
+| Administrator | Task/TaskStep blueprints, schedules, all jobs/reports/crash reports. No core platform settings. Planned (P5). |
+| User | Create jobs from existing blueprints; view own jobs, results, and reports. Planned (P5). |
+| Agent process | `bb.agent` — consumes the `job` queue, executes steps on Kali, publishes result/error. Process identity, not a `UserRole`. |
 | API | `bb.api` — persistence, job factory, schedule monitor, HTTP contract for the web app. |
 | Catalog (future) | Remote internet feed of Task/TaskStep blueprints. |
 | Coding agent / developer | Changes the solution using this contract + the readme. |
@@ -68,8 +70,8 @@ Black Boxes is an automated, distributed cybersecurity testing platform. Adminis
 - Admin Blazor UI.
 - Remote catalog sync of blueprints (planned).
 - Target inventory of hosts (planned).
-- AuthN/AuthZ and hardening (planned).
-- MCP tooling so coding agents can verify UI and inspect data (planned).
+- AuthN, user roles/permissions (RBAC), and hardening (planned).
+- Local developer tooling so coding agents can verify UI and inspect data without remote MCP services (planned).
 
 ### Out of scope (current beta)
 
@@ -100,6 +102,7 @@ Agents and developers must preserve these. Tests and review should fail a change
 | INV-012 | One local working copy per `TaskId` in `tasktable`. `Version` is updated in place when a newer catalog blueprint is applied. |
 | INV-013 | All .NET projects target **.NET 10**. |
 | INV-014 | Job status values are `Queued`, `Running`, `Succeeded`, `Failed`, `Cancelled`. New jobs start `Queued`. |
+| INV-015 | Each user has exactly one `UserRole`: `Superuser`, `Administrator`, or `User`. Roles govern authorization only. No role, including Superuser, waives INV-001–INV-014. |
 
 ---
 
@@ -120,12 +123,12 @@ Evaluated against `documentation/readme.md` and the source in this repo (2026-04
 | Reports | **Working** as generated artifacts from job detail (`Json` / `Text` / `Html`). |
 | Catalog (P6) | **Partial.** `Task.Version`, version lookup APIs, Settings Update panel. No remote I/O; download does not mutate Mongo. |
 | Target inventory | **Missing.** |
-| AuthN/AuthZ | **Missing.** API and web are open. |
+| AuthN/AuthZ | **Missing.** API and web are open. `User` has no `Role` field. RBAC contract is in `documentation/readme.md` § User Roles and Permissions. |
 | Job cancel | **Partial.** `JobStatus.Cancelled` exists; no API or UI to cancel a queued/running job. |
 | Tests | **Partial.** Unit/table tests with Moq. No integration tests against live Mongo + RabbitMQ + API. `bb.web` has no automated tests. |
 | Observability | **Missing.** Console/ILogger only; no correlation id from Job through agent results. |
 | Kali / SSH | **Working for PoC.** Default `kaliuser`/`password`; host port `2222`. Not locked down. |
-| MCP tooling | **Missing.** |
+| Local developer tooling | **Partial.** Git and Docker Compose are local; automated browser verification is not configured. |
 
 ---
 
@@ -208,7 +211,7 @@ Default host-debug surfaces:
 | REQ-API-003 | Full CRUD as listed in the readme for tasks, task-steps, users, packages, licenses, schedules; jobs `GET`/`POST`; reports generate/list/get/download/delete; crash ingest/list/get/delete. | implemented | Missing-resource → 404; validation → 400 `{ error }`. |
 | REQ-API-004 | `GET /tasks/{taskId}/job-step-templates` returns title, description, env defaults only (no `Command`). 404 if task missing. | implemented | INV-003. |
 | REQ-API-005 | RabbitMQ host/credentials from `RABBITMQ_HOST` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` (defaults localhost/guest/guest). | implemented | |
-| REQ-API-006 | API is authenticated and authorized for all mutating routes (and for reads in non-dev). | planned | No `AddAuthentication` / `Authorize` in source. |
+| REQ-API-006 | API is authenticated and authorized for all mutating routes (and for reads in non-dev). | planned | No `AddAuthentication` / `Authorize` in source. Authorization uses `User.Role` per the permission matrix in `documentation/readme.md` § User Roles and Permissions (`REQ-SEC-005`). Agent crash ingest and the schedule monitor stay process identities. |
 
 Current route list is the source of truth in `documentation/readme.md` § HTTP API. Do not duplicate it here; when adding a route, update the readme and add or extend a `REQ-API-*` row if it is a new capability.
 
@@ -231,15 +234,20 @@ Collections: `usertable`, `tasktable`, `tasksteptable`, `jobtable`, `jobresultta
 | REQ-UI-002 | HTTP access uses `BlackBoxApiClient`; base URL from `ApiUrl` (default `http://localhost:5037`; compose `http://bb-api:8080`). | implemented | |
 | REQ-UI-003 | `/users` redirects to `/settings#users`; `/licenses` redirects to `/settings#licenses`. | implemented | |
 | REQ-UI-004 | Schedule page: month calendar with scheduled days highlighted; day's jobs in time order; create Once/Daily/Weekly triggers. | implemented | `/schedules`. |
-| REQ-UI-005 | UI changes that affect user-visible behavior are verified in the browser (Playwright MCP once configured; until then, manual or equivalent). | planned (automation) | P4. |
+| REQ-UI-005 | UI changes that affect user-visible behavior are verified in a locally run browser (local Playwright automation when configured; until then, manual or equivalent). | planned (automation) | P4. No hosted browser or remote MCP dependency. |
 
 ### 6.8 Users
 
 | ID | Requirement | Status | Acceptance |
 |-|-|-|-|
-| REQ-USR-001 | Users have `Id`, `FirstName`, `LastName`, `Email` (unique), `IsActive`, `CreatedAt`. | implemented | |
+| REQ-USR-001 | Users have `Id`, `FirstName`, `LastName`, `Email` (unique), `IsActive`, `CreatedAt`. | implemented | `Role` is REQ-USR-004 (planned). |
 | REQ-USR-002 | Job create lists **active** users only. | implemented | `/jobs/new` filters `IsActive`. |
-| REQ-USR-003 | Settings Users panel: create, list, activate/deactivate. | implemented | `/settings#users`. |
+| REQ-USR-003 | Settings Users panel: create, list, activate/deactivate. | implemented | `/settings#users`. Role assignment is REQ-USR-007. |
+| REQ-USR-004 | Each user has exactly one `UserRole`: `Superuser`, `Administrator`, or `User`. Default on create is `User`. Missing or blank Mongo values normalize to `User` on read/write. | planned | Domain `UserRole` enum + `User.Role`; same normalize-on-write pattern as `Task.Version`. INV-015. |
+| REQ-USR-005 | Authorization follows the permission matrix in `documentation/readme.md` § User Roles and Permissions. User sees own jobs/results/reports (`Job.UserId`). Administrator operates blueprints, schedules, all jobs, reports, and crash reports. Superuser also manages users, roles, packages, licenses, and catalog settings. | planned | Requires AuthN (REQ-SEC-001) and enforcement (REQ-SEC-005). |
+| REQ-USR-006 | Only a Superuser may create/update/delete users and assign roles. Refuse delete or demote when it would leave zero active Superusers. | planned | API 403 for non-Superuser user/role mutations. |
+| REQ-USR-007 | Settings Users panel shows and edits `Role` (Superuser only once RBAC is enforced). | planned | `/settings#users`; create form includes role; grid shows role. |
+| REQ-USR-008 | Seed users have roles: Alice `Superuser`, Bob `Administrator`, Charlie `User`. | planned | `bb.db.server/init-mongo.js`. |
 
 ### 6.9 Scheduling
 
@@ -315,22 +323,23 @@ Collections: `usertable`, `tasktable`, `tasksteptable`, `jobtable`, `jobresultta
 
 | ID | Requirement | Status | Acceptance |
 |-|-|-|-|
-| REQ-SEC-001 | AuthN/AuthZ for `bb.api` and `bb.web`. | planned | |
+| REQ-SEC-001 | AuthN for `bb.api` and `bb.web` (identity / session). Inactive users cannot authenticate. | planned | No `AddAuthentication` in source. Identity is the prerequisite for REQ-SEC-005. |
 | REQ-SEC-002 | Non-dev Kali image does not use default `kaliuser`/`password`; SSH is locked down. | planned | PoC defaults remain for local compose. |
 | REQ-SEC-003 | Production must not fall back to the PoC `BB_JOB_MESSAGE_KEY` development key. | planned | Codec still falls back when unset. |
 | REQ-SEC-004 | Empty `bb.engine/` is gone and unreferenced. | implemented | Deleted. |
+| REQ-SEC-005 | `bb.api` and `bb.web` enforce `User.Role` per the permission matrix. Disallowed API calls return 401 (unauthenticated) or 403 (authenticated, wrong role or not owner). `bb.web` hides disallowed nav and actions. Superuser cannot waive `INV-*`. Agent ingest (`POST /crash-reports`) and `ScheduleMonitorService` stay process identities. | planned | Depends on REQ-SEC-001 and REQ-USR-004–REQ-USR-007. |
 
-### 7.3 Developer / agentic tooling (P4)
+### 7.3 Local developer / agentic tooling (P4)
 
-Configure open-source MCP servers in the host's project config: VS Code uses `.vscode/mcp.json`; Grok CLI uses `~/.grok/config.toml` or project `.grok/config.toml`. Prefer official servers, read-only modes, scoped tokens. Local containers: Docker Desktop.
+Development workflows must run locally and must not depend on remote MCP servers or hosted tool services. Use local command-line tools, VS Code workspace access, locally installed browser automation, and Docker Desktop containers where needed. External services are outside this tooling requirement.
 
 | ID | Requirement | Status | Acceptance |
 |-|-|-|-|
-| REQ-DEV-001 | Playwright MCP (`@playwright/mcp`) for browser verification of `bb.web`. | planned | Schedule calendar, CRUD pages, regressions after UI changes. |
-| REQ-DEV-002 | GitHub MCP for PRs, issues, and Actions on this repo. | implemented | Workspace `.vscode/mcp.json` runs the official server with Docker Desktop, read-only mode, and scoped toolsets/token prompt. |
-| REQ-DEV-003 | MongoDB MCP (`mongodb-mcp-server`) `--readOnly` against `mongodb://localhost:27017/bbdb`. | planned | |
-| REQ-DEV-004 | Optional filesystem MCP (allowlisted logs/compose volumes/scratch) and Context7/docs-fetch for Fluent UI, MongoDB driver, ASP.NET Minimal APIs. | planned | |
-| REQ-DEV-005 | Enabled MCP servers and required env/tokens are documented in `documentation/readme.md` once configured. | implemented | GitHub MCP configuration and token requirements documented. |
+| REQ-DEV-001 | Browser verification of `bb.web` uses locally run Playwright automation and a locally installed browser. | planned | Schedule calendar, CRUD pages, regressions after UI changes; no Playwright MCP or hosted browser. |
+| REQ-DEV-002 | Repository inspection and version-control workflows use local Git and workspace tools. | implemented | Diff, status, history, and local branches are available without GitHub MCP. |
+| REQ-DEV-003 | MongoDB inspection uses the local MongoDB container and a read-only shell/session against `mongodb://localhost:27017/bbdb`. | planned | Collection, schedule, and job inspection requires only the local Compose stack. |
+| REQ-DEV-004 | Filesystem and documentation lookup use the local workspace and checked-in documentation. | implemented | No filesystem MCP or hosted docs-fetch service is required. |
+| REQ-DEV-005 | Local developer-tool setup and commands are documented in `documentation/readme.md`. | implemented | No remote MCP configuration, tokens, or service credentials are required. |
 | REQ-DEV-006 | This requirements file and the readme stay the dual source of truth for coding agents (contract vs implementation map). | implemented | Cross-links at the top of both files. |
 
 ---
@@ -342,8 +351,8 @@ Work remaining, in the order the readme already uses. Implement as vertical slic
 | Priority | Theme | Requirement IDs |
 |-|-|-|
 | P3 remaining | Target inventory | REQ-TGT-001 |
-| P4 | MCP tooling | REQ-DEV-001 … REQ-DEV-005, REQ-UI-005 |
-| P5 | Hardening | REQ-API-006, REQ-SEC-001 … REQ-SEC-003, REQ-NFR-003, REQ-OBS-001 |
+| P4 | Local developer tooling | REQ-DEV-001 … REQ-DEV-005, REQ-UI-005 |
+| P5 | Hardening | REQ-API-006, REQ-SEC-001 … REQ-SEC-003, REQ-SEC-005, REQ-USR-004 … REQ-USR-008, REQ-NFR-003, REQ-OBS-001 |
 | P6 | Remote catalog | REQ-CAT-003 … REQ-CAT-006 (complete REQ-CAT-002) |
 | Adjacent gaps | Cancel jobs; package install; license enforcement | REQ-JOB-008, REQ-AGT-007, REQ-PKG-002, REQ-LIC-002 |
 
@@ -356,10 +365,10 @@ P0–P2 and most of P3 are already `implemented` (see §4).
 Before declaring a slice done:
 
 1. `dotnet test bb.test/bb.test.csproj`
-2. If UI changed: exercise the flow in the browser (Playwright MCP when REQ-DEV-001 is done). Check every route that shares the state you touched.
+2. If UI changed: exercise the flow in a locally run browser (local Playwright automation when REQ-DEV-001 is done; otherwise manual or equivalent). Check every route that shares the state you touched.
 3. If you added a domain field, collection, queue, or route: update `documentation/readme.md` in the same change.
 4. Set the matching `REQ-*` **Status** in this file and check the readme backlog item.
-5. Confirm no `INV-*` is broken (especially INV-001–INV-008 for job/command/queue work).
+5. Confirm no `INV-*` is broken (especially INV-001–INV-008 for job/command/queue work, INV-015 for roles).
 
 Local run:
 
